@@ -135,3 +135,7 @@ td .pill { max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical
 /* AI analysis: impact and disclaimer */
 .impact { margin: 4px 0 12px; padding: 10px 12px; border-left: 3px solid #f79009; background: #fffaeb; border-radius: 6px; font-size: 13.5px; }
 .disclaimer { font-size: 12.5px; color: var(--muted); font-style: italic; }
+/* AI analysis: telemetry evidence (prompt v3) */
+ul.telemetry { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 6px; }
+ul.telemetry li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 10px; background: #f0f7fa; border-left: 3px solid #38bdf8; border-radius: 6px; font-size: 13px; }
+ul.telemetry li span:first-child { font-family: 'JetBrains Mono', monospace; font-size: 12px; }

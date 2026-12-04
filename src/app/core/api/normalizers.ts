@@ -8,6 +8,7 @@
  * no component needs to change.
  */
 import {
+  MonitoringSummary,
   AiAnalysis, Alert, AlertDetail, AlertEvent, AppUser, AuditLog, ClinicalEvidence, CriterionResult, DraftPacket,
   EmailAttempt, EmailNotification, EmailStatus, EmailSummary, InterfaceDef, InterfaceEvent, InterfaceOverview, MetricPoint,
   NotificationListItem, NotificationRule, NotificationRuleSettings, Page, PaPolicy, PaRequest, PaRequestDetail, Protocol,
@@ -188,6 +189,9 @@ export function toAi(r: Raw | null | undefined): AiAnalysis | null {
       possible_causes: arr(pick(out, 'possible_causes', 'causes')).map(c => typeof c === 'string' ? { cause: c, confidence: 'LOW' as const, signals: [] }
         : { cause: str(c, 'description', 'cause', 'hypothesis', 'text'), confidence: upper(pick(c, 'confidence'), 'LOW'), signals: arr(pick(c, 'supporting_signals', 'signals')).map(String) }),
       impact: pick(out, 'impact'),
+      telemetry_evidence: arr(pick(out, 'telemetry_evidence', 'telemetry', 'technical_evidence')).map(x => typeof x === 'string'
+        ? { label: x, value: '' }
+        : { label: str(x, 'metric', 'name', 'label', 'signal', 'description'), value: x['value'] == null ? str(x, 'observation', 'detail') : String(x['value']) + (x['unit'] ? ' ' + x['unit'] : ''), source: pick(x, 'source') }),
       recommended_actions: arr(pick(out, 'recommended_actions', 'next_steps', 'actions')).map(a => typeof a === 'string' ? { action: a, requires_human_approval: true } : { action: str(a, 'action', 'text', 'step'), requires_human_approval: pick(a, 'requires_human_approval') ?? true }),
       unknowns: arr(pick(out, 'unknowns', 'uncertainties')).map(String),
       missing_items: arr(pick(out, 'missing_items', 'missing_evidence')).map(x => typeof x === 'string' ? x : str(x, 'item', 'evidence_type', 'text')),
@@ -484,5 +488,91 @@ export function toSimResult(body: unknown, scenarioId: string): SimulationResult
     steps: steps.length
       ? steps.map(s => (typeof s === 'string' ? { stage: 'STEP', detail: s } : { stage: upper(pick(obj(s), 'stage', 'step'), 'STEP'), detail: str(obj(s), 'detail', 'message', 'description') }))
       : Object.entries(r).filter(([, v]) => typeof v !== 'object').map(([k, v]) => ({ stage: k.toUpperCase(), detail: String(v) })),
+  };
+}
+
+// ---------------------------------------------------------------- technical monitoring (v1.4)
+const nn = (raw: Raw, ...keys: string[]): number | null => { const v = pick(raw, ...keys); const n = Number(v); return v == null || !Number.isFinite(n) ? null : n; };
+/** Failure % from *_pct fields (already percent), a 0–1 `failure_rate`, or failed / total. */
+const pct = (failed: number, total: number, raw: Raw) => {
+  const p = nn(raw, 'failure_pct', 'failure_rate_pct', 'error_pct');
+  if (p != null) return p;
+  const rate = nn(raw, 'failure_rate', 'error_rate');
+  if (rate != null) return rate <= 1 ? rate * 100 : rate;
+  return total ? (failed * 100) / total : 0;
+};
+/** Rows sent either as an array or as an object keyed by name ({ PostgreSQL: {...} }). */
+const rows = (v: unknown, keyName: string): Raw[] => Array.isArray(v) ? v.map(x => obj(x)) : Object.entries(obj(v)).map(([k, x]) => (typeof x === 'object' && x ? { [keyName]: k, ...(x as Raw) } : { [keyName]: k, count: x }));
+
+/** Module of a custom event, from its name (InterfaceCheckCompleted, HL7ProcessingFailed, PolicyLookupFailed, ...). */
+function eventModule(name: string): 'INTERFACE' | 'PRIOR_AUTH' | null {
+  if (/^(Interface|HL7|Fhir)/i.test(name)) return 'INTERFACE';
+  if (/^(PriorAuth|Policy|Pa[A-Z])/i.test(name)) return 'PRIOR_AUTH';
+  return null;
+}
+const PROCESSING_LABELS: Record<string, string> = {
+  interface_ms: 'Interface processing', pa_ms: 'PA processing', foundry_ms: 'AI Foundry call', worker_job_ms: 'Worker job',
+};
+
+/**
+ * GET /monitoring/summary. Mapping confirmed against the real v1.4 response:
+ * { source, window_minutes, module, note, generated_at, deep_link,
+ *   requests: { count, failed, failure_pct, avg_ms, p95_ms }, failed_requests: [], exception_categories: [],
+ *   slow_or_failed_dependencies: [], event_counts: [{ name, count }], event_trend: [{ name, points: [{ bucket, count }] }],
+ *   foundry: { calls, failures, avg_latency_ms }, email_provider: { calls, failures },
+ *   processing: { interface_ms|pa_ms|foundry_ms|worker_job_ms: { count, avg, p95 } }, worker_backlog_latest,
+ *   telemetry: { exporting_to_application_insights, azure_read_access_configured, enabled }, event_catalog: [...] }
+ * Alternative field names are still accepted; anything else is visible in the screen's "Raw response" panel.
+ */
+export function toMonitoringSummary(body: unknown, minutes: number, module: string): MonitoringSummary {
+  const r = obj(unwrap(body));
+  const rq = obj(pick(r, 'requests', 'request_stats', 'http_requests'));
+  const total = num(rq, 0, 'count', 'total', 'requests', 'request_count');
+  const failed = num(rq, 0, 'failed', 'failures', 'failed_count', 'errors');
+  const proc = obj(pick(r, 'processing'));
+  const fd = obj(pick(r, 'foundry', 'ai_foundry', 'foundry_stats'));
+  const fdMs = obj(proc['foundry_ms']);
+  const fdCalls = num(fd, 0, 'calls', 'count', 'total'); const fdFailed = num(fd, 0, 'failures', 'failed', 'errors');
+  const em = obj(pick(r, 'email_provider', 'email', 'sendgrid'));
+  const emCalls = num(em, 0, 'calls', 'count', 'total', 'attempts'); const emFailed = num(em, 0, 'failures', 'failed', 'errors');
+  const tel = obj(pick(r, 'telemetry'));
+  const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+
+  // events: counts + trend + catalog (expected events with no activity in the window show as 0)
+  const counts = rows(pick(r, 'event_counts', 'custom_events', 'events'), 'name');
+  const trend = rows(pick(r, 'event_trend', 'event_trends', 'trends'), 'name');
+  const names = [...new Set([...counts.map(c => str(c, 'name', 'event')), ...trend.map(t => str(t, 'name', 'event')), ...arr(pick(r, 'event_catalog')).map(String)])].filter(Boolean);
+  const events = names.map(name => {
+    const c = counts.find(x => str(x, 'name', 'event') === name);
+    const t = trend.find(x => str(x, 'name', 'event') === name);
+    const points = arr(pick(t ?? {}, 'points', 'series', 'buckets')).map(p => obj(p)).map(p => ({ at: str(p, 'bucket', 'at', 'time', 'timestamp'), count: num(p, 0, 'count', 'value') }));
+    return { name, module: eventModule(name), failure: /Failed$/i.test(name), total: c ? num(c, 0, 'count', 'total') : points.reduce((s, p) => s + p.count, 0), points };
+  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  const deep = str(r, 'deep_link');
+  return {
+    source: str(r, 'source') || 'unknown', minutes: num(r, minutes, 'window_minutes', 'minutes'), module: str(r, 'module') || module,
+    generated_at: pick(r, 'generated_at'), note: pick(r, 'note', 'message', 'warning'), deep_link: /^https?:\/\//.test(deep) ? deep : undefined,
+    telemetry: { exporting: bool(tel['exporting_to_application_insights']), read_access: bool(tel['azure_read_access_configured']), enabled: bool(tel['enabled']) },
+    requests: {
+      total, failed, failure_pct: pct(failed, total, rq),
+      avg_ms: nn(rq, 'avg_ms', 'avg_duration_ms', 'mean_ms'), p50_ms: nn(rq, 'p50_ms', 'median_ms'), p95_ms: nn(rq, 'p95_ms'), p99_ms: nn(rq, 'p99_ms'),
+    },
+    failed_requests: rows(pick(r, 'failed_requests'), 'name').map(x => ({ name: str(x, 'name', 'operation', 'operation_name', 'route', 'url'), count: num(x, 1, 'count', 'total'), result_code: pick(x, 'result_code', 'status_code', 'status') })),
+    exceptions: rows(pick(r, 'exception_categories', 'top_exceptions', 'exceptions'), 'category')
+      .map(x => ({ category: str(x, 'category', 'type', 'name', 'exception_type', 'problem_id'), count: num(x, 0, 'count', 'total', 'occurrences') })),
+    dependencies: rows(pick(r, 'slow_or_failed_dependencies', 'dependencies', 'slow_dependencies'), 'name').map(x => {
+      const c = num(x, 0, 'calls', 'count', 'total'); const f = num(x, 0, 'failed', 'failures', 'errors');
+      return { name: str(x, 'name', 'target', 'dependency', 'type'), type: str(x, 'type', 'dependency_type', 'kind'), calls: c, failed: f,
+        failure_pct: pct(f, c, x), avg_ms: nn(x, 'avg_ms', 'avg_duration_ms', 'avg_latency_ms', 'mean_ms'), p95_ms: nn(x, 'p95_ms', 'p95_duration_ms') };
+    }),
+    events,
+    foundry: { calls: fdCalls, failed: fdFailed, failure_pct: pct(fdFailed, fdCalls, fd),
+      avg_ms: nn(fd, 'avg_latency_ms', 'avg_ms', 'avg_duration_ms') ?? nn(fdMs, 'avg'), p95_ms: nn(fd, 'p95_latency_ms', 'p95_ms') ?? nn(fdMs, 'p95') },
+    email_provider: { calls: emCalls, failed: emFailed, failure_pct: pct(emFailed, emCalls, em), last_error: pick(em, 'last_error', 'last_error_message'),
+      errors: rows(pick(em, 'errors_by_code', 'failures_by_code', 'error_codes'), 'code').map(x => ({ code: str(x, 'code', 'error_code', 'status'), count: num(x, 0, 'count', 'total') })) },
+    processing: Object.entries(proc).map(([key, v]) => ({ key, label: PROCESSING_LABELS[key] ?? key.replace(/_ms$/, '').replace(/_/g, ' '),
+      count: num(obj(v), 0, 'count'), avg_ms: nn(obj(v), 'avg', 'avg_ms'), p95_ms: nn(obj(v), 'p95', 'p95_ms') })),
+    worker_backlog: nn(r, 'worker_backlog_latest', 'worker_backlog'),
   };
 }

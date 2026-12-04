@@ -30,6 +30,12 @@ import { BadgeComponent, LocalTimePipe } from './ui';
             }
           </div>
         }
+        @if (a.output.telemetry_evidence?.length) {
+          <div class="lbl">Telemetry evidence</div>
+          <ul class="telemetry">@for (t of a.output.telemetry_evidence; track $index) {
+            <li><span>{{ t.label }}</span>@if (t.value) { <b>{{ t.value }}</b> }@if (t.source) { <span class="muted small">· {{ t.source === 'application_insights' ? 'Application Insights' : t.source === 'local_buffer' ? 'local buffer' : t.source }}</span> }</li>
+          }</ul>
+        }
         @if (a.output.impact) {
           <div class="lbl">Impact</div>
           <p class="impact">{{ a.output.impact }}</p>

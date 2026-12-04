@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Alert, EmailAttempt, EmailSummary } from '../../core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { resendState } from '../../core/rbac/rbac';
-import { AlertsApi } from '../../core/api/api.services';
+import { AlertsApi, NotificationsApi } from '../../core/api/api.services';
 import { errorMessage } from '../../core/api/normalizers';
 import { mmss, newIdempotencyKey } from '../../core/utils/ids';
 import { BadgeComponent, LocalTimePipe, UserNamePipe } from './ui';
@@ -135,18 +135,24 @@ export class ResendEmailConfirmDialogComponent {
     </div>`,
 })
 export class EmailHistoryComponent {
-  /** GET /alerts/{alertId}/email-attempts */
-  alertId = input.required<string>();
+  /** GET /alerts/{alertId}/email-attempts, or GET /notifications/{notificationId}/attempts when notificationId is set (v1.4). */
+  alertId = input<string>('');
+  notificationId = input<string>('');
   refreshToken = input(0);
   private api = inject(AlertsApi);
+  private notifApi = inject(NotificationsApi);
   attempts = signal<EmailAttempt[]>([]);
 
   constructor() {
-    effect(() => { this.refreshToken(); this.load(this.alertId()); });
+    effect(() => { this.refreshToken(); this.load(); });
     // While a send is in flight, poll the API directly (bypassing the cache) until the webhook settles it.
     interval(5000).pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this.attempts().some(a => ['QUEUED', 'SENDING', 'ACCEPTED', 'PROCESSED', 'DEFERRED'].includes(a.status))) this.load(this.alertId(), true);
+      if (this.attempts().some(a => ['QUEUED', 'SENDING', 'ACCEPTED', 'PROCESSED', 'DEFERRED'].includes(a.status))) this.load(true);
     });
   }
-  private load(id: string, poll = false) { this.api.attempts(id, poll).subscribe(a => this.attempts.set(a)); }
+  private load(poll = false) {
+    const nid = this.notificationId(), aid = this.alertId();
+    if (!nid && !aid) return;
+    (nid ? this.notifApi.attempts(nid, poll) : this.api.attempts(aid, poll)).subscribe(a => this.attempts.set(a));
+  }
 }

@@ -144,3 +144,14 @@ Demo users (password `demo`): `admin`, `rmenon` (Interface Support), `siyer` and
   - **Any change (POST/PATCH):** clears the cached lists and details, so the next screen load calls the API again. Settings writes clear only the settings and audit entries. Reference data stays cached: users, policies, scenarios.
   - **Login and logout:** both clear the cache. In mock mode the cache is also cleared on app start.
   - **Never cached:** `/health` and `/auth/me` always go to the server.
+
+## Backend v1.4 additions
+
+| Endpoint | Used by |
+|---|---|
+| `GET /monitoring/summary?minutes=&module=` | Application Monitoring (`/app-monitoring`): source (Application Insights / local buffer), requests, failure %, latency, AI Foundry, email provider, dependencies, exception categories, custom-event trends, workers. Raw response panel for verification. Always fetched fresh (not cached). Module filter follows the role (Admin: All; others: their module). |
+| `GET /notifications/{id}/attempts` | Email Notifications → History |
+| `POST /notifications/{id}/resend` | Email Notifications → Resend (reason + Idempotency-Key; API guardrails shown inline) |
+| AI prompt v3 `output.telemetry_evidence` | AI analysis panel → "Telemetry evidence" |
+
+The monitoring response has no schema in the OpenAPI file, so `toMonitoringSummary()` matches field names tolerantly; send a real response to lock the mapping.

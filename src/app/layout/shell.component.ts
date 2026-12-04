@@ -131,6 +131,7 @@ export class ShellComponent {
       { label: 'Alerts & Incidents', link: '/alerts', icon: '⚠', desc: 'Alerts from both POCs, lifecycle and email status' },
       { label: 'Email Notifications', link: '/notifications', icon: '✉', desc: 'Every alert email and its delivery state' },
       { label: 'Audit History', link: '/audit', icon: '☰', desc: 'Who did what, when — searchable trail' },
+      { label: 'Application Monitoring', link: '/app-monitoring', roles: ['ADMIN', 'INTERFACE_SUPPORT'], icon: '◉', desc: 'Requests, latency, dependencies and AI Foundry telemetry' },
     ] },
     { title: 'Interface Monitoring', roles: MODULE_ROLES.INTERFACE, items: [
       { label: 'Interface Overview', link: '/interfaces/overview', icon: '▦', desc: 'Health, volumes and top failing interfaces' },

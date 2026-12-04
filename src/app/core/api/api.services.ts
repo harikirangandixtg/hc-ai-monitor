@@ -12,7 +12,7 @@ import { environment } from '../../../environments/environment';
 import {
   AiAnalysis, Alert, AlertDetail, AlertFilter, AlertPatch, ApiHealth, AppUser, AuditFilter, AuditLog, CriterionResult,
   DraftPacket, EmailAttempt, EvidenceCreate, InterfaceCreate, InterfaceDef, InterfaceEvent, InterfaceOverview, MetricPoint,
-  ModuleCode, NotificationListItem, NotificationRule, NotificationRuleSettings, Page, PaFilter, PaOverview, PaPolicy, PaRequest,
+  ModuleCode, MonitoringSummary, NotificationListItem, NotificationRule, NotificationRuleSettings, Page, PaFilter, PaOverview, PaPolicy, PaRequest,
   PaRequestCreate, PaRequestDetail, PaStatus, ResendRequest, Scenario, SimulationRequest, SimulationResult,
 } from '../models';
 import { newIdempotencyKey } from '../utils/ids';
@@ -133,6 +133,23 @@ export class NotificationsApi {
     });
   }
   sendTest(recipient: string) { return this.api.post('/notifications/test', { recipient }); }
+  /** v1.4 notification-scoped routes (same guardrails/scoping as the alert-scoped ones). */
+  attempts(notificationId: string, poll = false): Observable<EmailAttempt[]> {
+    return this.api.get(`/notifications/${encodeURIComponent(notificationId)}/attempts`, undefined, { fresh: poll, silent: poll }).pipe(map(b => N.toList(b, N.toAttempt)));
+  }
+  resend(notificationId: string, body: ResendRequest, idempotencyKey = newIdempotencyKey()): Observable<EmailAttempt | null> {
+    return this.api.post(`/notifications/${encodeURIComponent(notificationId)}/resend`, body, { 'Idempotency-Key': idempotencyKey }).pipe(
+      map(b => { const r = N.unwrap(b) as Record<string, unknown>; const a = (N.pick(r, 'attempt') ?? r) as Record<string, unknown>; return a && Object.keys(a).length ? N.toAttempt(a) : null; }));
+  }
+}
+
+/** v1.4 technical telemetry (Application Insights / local buffer). Always fetched fresh: it is live data. */
+@Injectable({ providedIn: 'root' })
+export class MonitoringApi {
+  private api = inject(Api);
+  summary(minutes = 60, module = 'ALL'): Observable<MonitoringSummary> {
+    return this.api.get('/monitoring/summary', { minutes, module }, { fresh: true }).pipe(map(b => N.toMonitoringSummary(b, minutes, module)));
+  }
 }
 
 // ---------------------------------------------------------------- audit

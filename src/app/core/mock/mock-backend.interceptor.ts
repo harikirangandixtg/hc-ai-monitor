@@ -132,7 +132,10 @@ function rawPolicy(p: PaPolicy): Raw {
 /** Same shape as the real backend: status COMPLETED, output.possible_causes[].description + supporting_signals. */
 const rawAi = (a: ReturnType<MockDb['aiForAlert']> | undefined | null) => (a ? {
   ...a, status: a.status === 'SUCCESS' ? 'COMPLETED' : a.status, model: a.model_deployment, error: null, ai_available: a.status !== 'UNAVAILABLE',
-  output: a.output && { ...a.output, possible_causes: a.output.possible_causes.map(c => ({ description: c.cause, confidence: c.confidence, supporting_signals: c.signals ?? ['Derived from the alert rule and related events.'] })) },
+  prompt_version: 'v3',
+  output: a.output && { ...a.output,
+    telemetry_evidence: [{ metric: 'dependency.failure_rate', value: '6.4%', source: 'application_insights' }, { metric: 'requests.p95_ms', value: 612, unit: 'ms', source: 'local_buffer' }],
+    possible_causes: a.output.possible_causes.map(c => ({ description: c.cause, confidence: c.confidence, supporting_signals: c.signals ?? ['Derived from the alert rule and related events.'] })) },
 } : null);
 
 function refreshSla() {
@@ -244,7 +247,7 @@ on('GET', '/alerts/{alert_id}/email-attempts', (_r, m) => {
   return db.attempts.filter(a => a.alert_id === rec.alert.id).sort((a, b) => a.attempt_number - b.attempt_number).map(rawAttempt);
 });
 
-on('POST', '/alerts/{alert_id}/resend-email', (req, m, user) => {
+const resendHandler: Handler = (req, m, user) => {
   const rec = findAlert(m[1]);
   if (!rec) throw fail(404, 'Alert not found');
   const a = rec.alert;
@@ -285,7 +288,8 @@ on('POST', '/alerts/{alert_id}/resend-email', (req, m, user) => {
     audit(null, { action: 'ALERT_EMAIL_DELIVERED', module_code: a.module_code, alert_id: a.id, entity_type: 'ALERT', entity_id: a.id, outcome: 'SUCCESS', outcome_detail: `delivered · ${t.provider_message_id}`, correlation_id: a.correlation_id });
   }, 4000);
   return { notification: rawNotification(a.id), attempt: rawAttempt(t) };
-});
+};
+on('POST', '/alerts/{alert_id}/resend-email', resendHandler);
 
 // ---- notifications & settings
 on('GET', '/notifications', req => {
@@ -293,6 +297,52 @@ on('GET', '/notifications', req => {
     (!q(req, 'status') || n['status'] === q(req, 'status')) && (!q(req, 'module') || n['module_code'] === q(req, 'module')) && (!q(req, 'severity') || n['severity'] === q(req, 'severity')))
     .sort((a, b) => String(b['created_at']).localeCompare(String(a['created_at'])));
   return page(req, list);
+});
+
+// v1.4 notification-scoped routes: a notification maps 1:1 to an alert, so they delegate to the alert-scoped handlers.
+const alertForNotification = (id: string) => { const n = db.notifications.find(x => x.notification_id === id); if (!n) throw fail(404, 'Notification not found'); return n.alert_id; };
+on('GET', '/notifications/{notification_id}/attempts', (_r, m) => {
+  const alertId = alertForNotification(m[1]);
+  return envelope(db.attempts.filter(a => a.alert_id === alertId).sort((a, b) => a.attempt_number - b.attempt_number).map(rawAttempt));
+});
+on('POST', '/notifications/{notification_id}/resend', (req, m, user) => {
+  const alertId = alertForNotification(m[1]);
+  return resendHandler(req, [m[0], uid(alertId)] as unknown as RegExpMatchArray, user);
+});
+
+// ---- v1.4 technical telemetry (Application Insights shape; mock uses the local buffer)
+on('GET', '/monitoring/summary', req => {
+  const minutes = Math.min(1440, Math.max(5, Number(q(req, 'minutes')) || 60));
+  const module = q(req, 'module') || 'ALL';
+  const k = minutes / 60;
+  const rnd = (base: number) => Math.round(base * k);
+  const buckets = Math.min(12, Math.max(4, Math.round(minutes / 15)));
+  const series = (base: number, wobble: number) => Array.from({ length: buckets }, (_, i) => ({
+    at: new Date(Date.now() - (buckets - 1 - i) * (minutes / buckets) * 60_000).toISOString(), count: Math.max(0, Math.round(base + Math.sin(i * 1.7) * wobble)) }));
+  const total = rnd(1840), failed = rnd(37);
+  const events: Raw[] = [];
+  if (module !== 'PRIOR_AUTH') events.push(
+    { name: 'interface_event_ingested', module: 'INTERFACE', points: series(120, 30) },
+    { name: 'interface_alert_raised', module: 'INTERFACE', points: series(2, 2) });
+  if (module !== 'INTERFACE') events.push(
+    { name: 'pa_request_evaluated', module: 'PRIOR_AUTH', points: series(14, 6) },
+    { name: 'pa_draft_packet_created', module: 'PRIOR_AUTH', points: series(3, 2) });
+  return envelope({
+    source: 'local_buffer', minutes, module, generated_at: new Date().toISOString(),
+    requests: { total, failed, failure_rate: failed / total, avg_ms: 142, p50_ms: 88, p95_ms: 612, p99_ms: 1480 },
+    top_exceptions: [{ category: 'HTTPException:409', count: rnd(14) }, { category: 'TimeoutError', count: rnd(6) }, { category: 'ValidationError', count: rnd(4) }],
+    dependencies: [
+      { name: 'PostgreSQL', type: 'postgresql', calls: rnd(5210), failed: 0, avg_ms: 6, p95_ms: 21 },
+      { name: 'Azure AI Foundry', type: 'foundry', calls: rnd(18), failed: rnd(1), avg_ms: 9400, p95_ms: 14800 },
+      { name: 'SendGrid', type: 'email_provider', calls: rnd(26), failed: rnd(3), avg_ms: 310, p95_ms: 920 },
+      { name: 'payer-gw-syn', type: 'http', calls: rnd(140), failed: rnd(9), avg_ms: 260, p95_ms: 1100 },
+    ],
+    custom_events: events,
+    foundry: { calls: rnd(18), failed: rnd(1), avg_ms: 9400, p95_ms: 14800 },
+    email_provider: { calls: rnd(26), failed: rnd(3), errors_by_code: [{ code: 'SENDGRID_503', count: rnd(2) }, { code: 'BOUNCE', count: rnd(1) }] },
+    workers: [{ name: 'email_dispatcher', runs: rnd(60), failed: 0, avg_ms: 35, last_run_at: new Date(Date.now() - 40_000).toISOString() },
+              { name: 'sla_scanner', runs: rnd(12), failed: 0, avg_ms: 120, last_run_at: new Date(Date.now() - 280_000).toISOString() }],
+  });
 });
 
 type MockRule = { module_code: ModuleCode; severity: 'WARNING' | 'HIGH' | 'CRITICAL'; recipient_group: string[]; enabled: boolean; use_digest: boolean; escalation_minutes: number | null };
@@ -658,11 +708,15 @@ function handle(req: HttpRequest<unknown>, path: string): Observable<HttpRespons
       // Token only: the client then calls GET /auth/me (same as a typical FastAPI OAuth2 login).
       return of(new HttpResponse({ status: 200, body: { access_token: 'mock.' + btoa(JSON.stringify({ sub: u.id, exp })), token_type: 'bearer', expires_in: 8 * 3600 } }));
     }
-    if (req.method === 'GET' && path === '/health') return of(new HttpResponse({ status: 200, body: { status: 'ok', database: 'ok', version: '1.2.0' } }));
+    if (req.method === 'GET' && path === '/health') return of(new HttpResponse({ status: 200, body: { status: 'ok', database: 'ok', version: '1.4.0' } }));
     const user = userFrom(req);
     if (!user) throw fail(401, 'Not authenticated');
     // Same module read guard as the real API: e.g. Interface Support gets 403 on /pa/*.
     const mod: ModuleCode | null = /^\/(pa|simulations\/pa)(\/|$)/.test(path) ? 'PRIOR_AUTH' : /^\/(interfaces|interface-events|simulations\/interface)(\/|$)/.test(path) ? 'INTERFACE' : null;
+    if (path === '/monitoring/summary') {
+      const m = q(req, 'module') || 'ALL';
+      if (m === 'ALL' ? user.role !== 'ADMIN' : !MODULE_ROLES[m as ModuleCode]?.includes(user.role)) throw fail(403, `Module '${m}' access denied for role '${ROLE_LABELS[user.role]}'`);
+    }
     if (mod && !MODULE_ROLES[mod].includes(user.role)) throw fail(403, `Module '${mod}' access denied for role '${ROLE_LABELS[user.role]}'`);
     for (const [method, re, h, status] of routes) {
       const m = path.match(re);

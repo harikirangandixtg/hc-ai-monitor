@@ -128,6 +128,8 @@ export interface AiAnalysis {
     observed_facts: string[];
     possible_causes: { cause: string; confidence: 'LOW' | 'MEDIUM' | 'HIGH'; signals?: string[] }[];
     impact?: string;
+    /** Prompt v3: telemetry facts the AI used (request/dependency/Foundry metrics). */
+    telemetry_evidence?: { label: string; value: string; source?: string }[];
     recommended_actions: { action: string; requires_human_approval: boolean }[];
     unknowns: string[];
     missing_items?: string[];
@@ -388,4 +390,28 @@ export interface EvidenceCreate {
 /** POST /interfaces */
 export interface InterfaceCreate {
   interface_code: string; name: string; protocol: Protocol; environment?: string; source_label?: string; target_label?: string; owner_group?: string;
+}
+
+/**
+ * GET /monitoring/summary?minutes=&module= (v1.4). Technical telemetry from Application Insights,
+ * or the API process's local buffer when Azure read access is not configured (`source`).
+ */
+export interface MonitoringSummary {
+  source: string;                 // application_insights | local_buffer
+  minutes: number;
+  module: string;                 // ALL | INTERFACE | PRIOR_AUTH
+  generated_at?: string;
+  note?: string;
+  deep_link?: string;             // only used when it is a real URL
+  telemetry: { exporting: boolean | null; read_access: boolean | null; enabled: boolean | null };
+  requests: { total: number; failed: number; failure_pct: number; avg_ms: number | null; p50_ms: number | null; p95_ms: number | null; p99_ms: number | null };
+  failed_requests: { name: string; count: number; result_code?: string }[];
+  exceptions: { category: string; count: number }[];
+  dependencies: { name: string; type: string; calls: number; failed: number; failure_pct: number; avg_ms: number | null; p95_ms: number | null }[];
+  /** event_counts merged with event_trend (and the event_catalog, so expected events with no activity show as 0). */
+  events: { name: string; module: 'INTERFACE' | 'PRIOR_AUTH' | null; failure: boolean; total: number; points: { at: string; count: number }[] }[];
+  foundry: { calls: number; failed: number; failure_pct: number; avg_ms: number | null; p95_ms: number | null };
+  email_provider: { calls: number; failed: number; failure_pct: number; last_error?: string; errors: { code: string; count: number }[] };
+  processing: { key: string; label: string; count: number; avg_ms: number | null; p95_ms: number | null }[];
+  worker_backlog: number | null;
 }

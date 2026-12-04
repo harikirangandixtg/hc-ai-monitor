@@ -1,15 +1,22 @@
 import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NotificationsApi } from '../../core/api/api.services';
 import { NotificationListItem, Page } from '../../core/models';
+import { AuthService } from '../../core/auth/auth.service';
+import { canOperateModule } from '../../core/rbac/rbac';
+import { errorMessage } from '../../core/api/normalizers';
+import { newIdempotencyKey } from '../../core/utils/ids';
+import { ToastService } from '../../shared/components/toast';
+import { EmailHistoryComponent } from '../../shared/components/email';
 import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent, PagerComponent } from '../../shared/components/ui';
 
 /** Email Notifications: GET /notifications?status=&module=&severity=&limit=&offset= */
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [FormsModule, RouterLink, BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent, PagerComponent],
+  imports: [FormsModule, RouterLink, EmailHistoryComponent, BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent, PagerComponent],
   template: `
     <app-page-header kicker="Operations overview" title="Email Notifications" subtitle="Every alert email and its SendGrid delivery state">
       <button type="button" class="btn" (click)="load(page().offset, true)">Refresh</button>
@@ -18,7 +25,7 @@ import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent
       <select aria-label="Status" style="width:auto" [(ngModel)]="f.status" (ngModelChange)="load(0)"><option value="">Status: All</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
     </app-page-header>
     <div class="card flush"><div class="table-wrap"><table>
-      <thead><tr><th>Alert</th><th>Module</th><th>Severity</th><th>Subject</th><th>Recipient group</th><th>Status</th><th>Attempts</th><th>Manual resends</th><th>Last error</th><th>Created</th></tr></thead>
+      <thead><tr><th>Alert</th><th>Module</th><th>Severity</th><th>Subject</th><th>Recipient group</th><th>Status</th><th>Attempts</th><th>Manual resends</th><th>Last error</th><th>Created</th><th></th></tr></thead>
       <tbody>
         @for (n of page().items; track n.notification_id) {
           <tr>
@@ -27,7 +34,28 @@ import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent
             <td style="min-width:240px">{{ n.subject || '—' }}</td><td>{{ n.recipient_group || '—' }}</td><td><app-badge [value]="n.status" /></td>
             <td>{{ n.attempt_count }} / {{ n.max_retries }}</td><td>{{ n.manual_resend_count }}</td><td class="small">{{ n.last_error || '—' }}</td>
             <td style="white-space:nowrap">{{ n.created_at | localTime }}</td>
+            <td><button type="button" class="btn sm" [attr.aria-expanded]="open() === n.notification_id" (click)="toggle(n)">{{ open() === n.notification_id ? 'Hide' : 'History' }}</button></td>
           </tr>
+          @if (open() === n.notification_id) {
+            <tr class="expand"><td colspan="11">
+              <div class="grid two" style="padding:6px 4px 10px">
+                <div><div class="lbl" style="margin-bottom:8px">Delivery attempts · GET /notifications/:id/attempts</div>
+                  <app-email-history [notificationId]="n.notification_id" [refreshToken]="refresh()" /></div>
+                <div>
+                  @if (canResend(n)) {
+                    <div class="lbl" style="margin-bottom:8px">Resend · POST /notifications/:id/resend</div>
+                    <label for="rr" class="small">Reason</label>
+                    <textarea id="rr" rows="3" [(ngModel)]="reason" placeholder="Why is this email being resent? (min 3 characters)"></textarea>
+                    @if (resendError()) { <div class="alert-box error small" role="alert" style="margin-top:8px">{{ resendError() }}</div> }
+                    <div class="row gap-8" style="margin-top:10px">
+                      <button type="button" class="btn pri" [disabled]="busy() || reason.trim().length < 3" (click)="resend(n)">{{ busy() ? 'Sending…' : 'Resend email' }}</button>
+                      <span class="muted small">Cooldown, manual-resend cap and in-flight checks are enforced by the API.</span>
+                    </div>
+                  } @else { <p class="muted small">Your role cannot resend emails for this module.</p> }
+                </div>
+              </div>
+            </td></tr>
+          }
         }
       </tbody>
     </table>
@@ -42,5 +70,31 @@ export class NotificationsComponent {
   f = { module: '', severity: '', status: '' };
   page = signal<Page<NotificationListItem>>({ items: [], total: null, limit: 50, offset: 0 });
   constructor() { this.load(0); }
+  private auth = inject(AuthService);
+  private toast = inject(ToastService);
+  open = signal<string | null>(null);
+  refresh = signal(0);
+  busy = signal(false);
+  resendError = signal('');
+  reason = '';
+  /** One Idempotency-Key per opened resend form: a double click or retry of the same submission is not sent twice. */
+  private key = newIdempotencyKey();
+
+  toggle(n: NotificationListItem) {
+    this.open.set(this.open() === n.notification_id ? null : n.notification_id);
+    this.reason = ''; this.resendError.set(''); this.key = newIdempotencyKey();
+  }
+  canResend(n: NotificationListItem) { return !!n.module_code && canOperateModule(this.auth.role(), n.module_code); }
+  resend(n: NotificationListItem) {
+    this.busy.set(true); this.resendError.set('');
+    this.api.resend(n.notification_id, { reason: this.reason.trim() }, this.key).subscribe({
+      next: a => {
+        this.busy.set(false); this.reason = ''; this.key = newIdempotencyKey();
+        this.toast.success(a ? `Resend accepted · attempt #${a.attempt_number} ${a.status}` : 'Resend accepted');
+        this.refresh.update(v => v + 1); this.load(this.page().offset, true);
+      },
+      error: (e: HttpErrorResponse) => { this.busy.set(false); this.resendError.set(errorMessage(e.error, 'Resend failed').message); },
+    });
+  }
   load(offset: number, fresh = false) { this.api.list({ ...this.f, limit: this.limit, offset }, fresh).subscribe(p => this.page.set(p)); }
 }
