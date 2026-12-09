@@ -94,7 +94,7 @@ type PatchStatus = Exclude<PaStatus, 'RECEIVED'>;
           <div class="card">
             <div class="card-head"><h2>Request</h2><app-badge [value]="d.request.sla_state" [label]="'SLA ' + d.request.sla_state" /></div>
             <dl class="kv">
-              <dt>Request</dt><dd class="mono">{{ d.request.code }}@if (d.request.priority === 'URGENT') { <span class="pill crit">URGENT</span> }</dd>
+              <dt>Request</dt><dd class="mono">{{ d.request.code }}@if (d.request.priority === 'URGENT') { <span class="pill" [class.crit]="d.request.status !== 'COMPLETED' && d.request.status !== 'CANCELLED'" title="Priority set when the request was created">URGENT</span> }</dd>
               <dt>Procedure</dt><dd>{{ d.request.procedure_code }} · {{ d.request.procedure_description || '—' }}</dd>
               <dt>Patient</dt><dd class="mono">{{ d.request.synthetic_patient_id }}</dd>
               <dt>Payer / plan</dt><dd>{{ d.request.payer }} · {{ d.request.plan_id }}</dd>

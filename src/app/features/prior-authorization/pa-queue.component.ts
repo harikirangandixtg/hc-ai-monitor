@@ -58,7 +58,7 @@ import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent
       <tbody>
         @for (r of page().items; track r.id) {
           <tr>
-            <td><a class="mono" [routerLink]="['/pa/requests', r.id]"><b>{{ r.code }}</b></a>@if (r.priority === 'URGENT') { <span class="pill crit">URGENT</span> }</td><td class="mono">{{ r.synthetic_patient_id }}</td>
+            <td><a class="mono" [routerLink]="['/pa/requests', r.id]"><b>{{ r.code }}</b></a>@if (r.priority === 'URGENT' && r.status !== 'COMPLETED' && r.status !== 'CANCELLED') { <span class="pill crit">URGENT</span> }</td><td class="mono">{{ r.synthetic_patient_id }}</td>
             <td>{{ r.payer }}<div class="muted small">{{ r.plan_id }}</div></td><td>{{ r.procedure_code }} {{ r.procedure_description }}</td>
             <td><app-badge [value]="r.status" /></td><td>{{ r.owner_id | userName: r.owner }}</td><td class="nowrap">{{ age(r.created_at) }}</td>
             <td style="white-space:nowrap">{{ r.sla_due_at | localTime }}</td><td><app-badge [value]="r.sla_state" /></td><td><app-badge [value]="r.readiness" /></td>

@@ -6,7 +6,7 @@ import { HasRoleDirective } from '../../core/rbac/rbac';
 import { ToastService } from '../../shared/components/toast';
 import { BadgeComponent, PageHeaderComponent } from '../../shared/components/ui';
 
-/** Interface Registry: GET /interfaces?protocol=&health=, POST /interfaces (InterfaceCreate), PATCH /interfaces/{id} {enabled}. */
+/** Interface Registry: GET /interfaces?protocol=&health=, POST /interfaces (InterfaceCreate). */
 @Component({
   selector: 'app-interface-registry',
   standalone: true,
@@ -35,14 +35,14 @@ import { BadgeComponent, PageHeaderComponent } from '../../shared/components/ui'
     }
 
     <div class="card flush"><div class="table-wrap"><table>
-      <thead><tr><th>Interface</th><th>Protocol</th><th>Source → target</th><th>Env</th><th>Owner</th><th>Health</th><th>Thresholds</th><th>Enabled</th></tr></thead>
+      <thead><tr><th>Interface</th><th>Protocol</th><th>Source → target</th><th>Env</th><th>Owner</th><th>Health</th><th>Thresholds</th></tr></thead>
       <tbody>
         @for (i of list(); track i.id) {
           <tr><td><b class="mono">{{ i.code }}</b><div class="muted small">{{ i.name }}</div></td><td>{{ i.protocol }}</td><td>{{ i.source_label || '—' }} → {{ i.target_label || '—' }}</td>
             <td>{{ i.environment }}</td><td>{{ i.owner_group || '—' }}</td><td><app-badge [value]="i.health" /></td>
             <td class="mono small">{{ thresholds(i) }}</td>
-            <td><label class="row gap-6"><input type="checkbox" [checked]="i.enabled" [disabled]="!canEdit" (change)="toggle(i, $any($event.target).checked)" [attr.aria-label]="'Enable ' + i.code" />{{ i.enabled ? 'On' : 'Off' }}</label></td></tr>
-        } @empty { <tr><td colspan="8" class="muted">No interfaces</td></tr> }
+            </tr>
+        } @empty { <tr><td colspan="7" class="muted">No interfaces</td></tr> }
       </tbody>
     </table></div></div>`,
 })
@@ -66,7 +66,5 @@ export class InterfaceRegistryComponent {
   register() {
     this.api.create(this.draft).subscribe(d => { this.toast.success(`${d.code} registered`); this.draft = this.blank(); this.showForm.set(false); this.load(); });
   }
-  toggle(i: InterfaceDef, enabled: boolean) {
-    this.api.patch(i.id, { enabled }).subscribe({ next: () => { this.toast.success(`${i.code} ${enabled ? 'enabled' : 'disabled'}`); this.load(); }, error: () => this.load() });
-  }
+
 }

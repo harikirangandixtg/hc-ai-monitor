@@ -9,6 +9,6 @@ export const environment = {
   /** GET responses are kept in localStorage (per user) for this long; any data change invalidates them. 0 disables the cache. */
   cacheTtlSeconds: 300,
   /** "Powered by" in the breadcrumb bar. The logo is public/xt-global-logo.png (src set in shell.component.ts); url is optional. */
-  poweredBy: { name: 'XT Global', url: '' },
+  poweredBy: { name: 'XT Global', url: 'https://xtglobal.com/' },
   appInsightsPortalUrl: 'https://portal.azure.com/#view/AppInsightsExtension',
 };
