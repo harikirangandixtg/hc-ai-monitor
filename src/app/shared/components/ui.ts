@@ -114,3 +114,14 @@ export class PagerComponent {
   from() { return this.count ? this.offset + 1 : 0; }
   hasNext() { return this.total !== null ? this.offset + this.count < this.total : this.count === this.limit; }
 }
+
+/** Small ⓘ icon; hover or focus shows a plain-language explanation. Safe inside links (does not navigate). */
+@Component({
+  selector: 'app-info',
+  standalone: true,
+  template: `<span class="info-tip" tabindex="0" role="note" [attr.aria-label]="text()" (click)="$event.preventDefault(); $event.stopPropagation()">i<span class="info-pop" [class.left]="align() === 'left'">{{ text() }}</span></span>`,
+})
+export class InfoTipComponent {
+  text = input.required<string>();
+  align = input<'right' | 'left'>('right');
+}

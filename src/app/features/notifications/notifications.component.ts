@@ -1,8 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { NotificationsApi } from '../../core/api/api.services';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { AlertsApi, NotificationsApi } from '../../core/api/api.services';
+import { allPages, PAGE } from '../../core/utils/paging';
 import { NotificationListItem, Page } from '../../core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { canOperateModule } from '../../core/rbac/rbac';
@@ -22,7 +24,7 @@ import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent
       <button type="button" class="btn" (click)="load(page().offset, true)">Refresh</button>
       <select aria-label="Module" style="width:auto" [(ngModel)]="f.module" (ngModelChange)="load(0)"><option value="">Module: All</option><option value="INTERFACE">Interface</option><option value="PRIOR_AUTH">Prior Auth</option></select>
       <select aria-label="Severity" style="width:auto" [(ngModel)]="f.severity" (ngModelChange)="load(0)"><option value="">Severity: All</option>@for (s of severities; track s) { <option [value]="s">{{ s }}</option> }</select>
-      <select aria-label="Status" style="width:auto" [(ngModel)]="f.status" (ngModelChange)="load(0)"><option value="">Status: All</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
+      <select aria-label="Status" style="width:auto" [(ngModel)]="f.status" (ngModelChange)="load(0)"><option value="">Status: All</option><option value="FAILED_TODAY">Failed today (failed, bounced or dropped)</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }</select>
     </app-page-header>
     <div class="card flush"><div class="table-wrap"><table>
       <thead><tr><th>Alert</th><th>Module</th><th>Severity</th><th>Subject</th><th>Recipient group</th><th>Status</th><th>Attempts</th><th>Manual resends</th><th>Last error</th><th>Created</th><th></th></tr></thead>
@@ -69,7 +71,12 @@ export class NotificationsComponent {
   readonly limit = 50;
   f = { module: '', severity: '', status: '' };
   page = signal<Page<NotificationListItem>>({ items: [], total: null, limit: 50, offset: 0 });
-  constructor() { this.load(0); }
+  private alerts = inject(AlertsApi);
+  constructor() {
+    // ?status=FAILED_TODAY comes from the Dashboard's Email failures card.
+    this.f.status = inject(ActivatedRoute).snapshot.queryParamMap.get('status') ?? '';
+    this.load(0);
+  }
   private auth = inject(AuthService);
   private toast = inject(ToastService);
   open = signal<string | null>(null);
@@ -96,5 +103,21 @@ export class NotificationsComponent {
       error: (e: HttpErrorResponse) => { this.busy.set(false); this.resendError.set(errorMessage(e.error, 'Resend failed').message); },
     });
   }
-  load(offset: number, fresh = false) { this.api.list({ ...this.f, limit: this.limit, offset }, fresh).subscribe(p => this.page.set(p)); }
+  load(offset: number, fresh = false) {
+    if (this.f.status === 'FAILED_TODAY') {
+      // Same rule as the Dashboard card: alerts created today whose latest email failed, bounced or was dropped.
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const failed = ['FAILED', 'BOUNCED', 'DROPPED'];
+      forkJoin([
+        allPages(o => this.alerts.list({ date_from: today.toISOString(), module: this.f.module as never, severity: this.f.severity as never, limit: PAGE, offset: o }, fresh)),
+        allPages(o => this.api.list({ module: this.f.module, severity: this.f.severity, limit: PAGE, offset: o }, fresh), n => n.notification_id),
+      ]).subscribe(([a, n]) => {
+        const keys = new Set(a.items.filter(x => failed.includes(x.email?.status ?? '')).flatMap(x => [x.id, x.code]));
+        const rows = n.items.filter(x => keys.has(x.alert_id) || keys.has(x.alert_code ?? ''));
+        this.page.set({ items: rows.slice(offset, offset + this.limit), total: rows.length, limit: this.limit, offset });
+      });
+      return;
+    }
+    this.api.list({ ...this.f, limit: this.limit, offset }, fresh).subscribe(p => this.page.set(p));
+  }
 }

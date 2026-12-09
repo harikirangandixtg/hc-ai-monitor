@@ -3,6 +3,7 @@
  * (paths, query parameters and request bodies). Responses go through ./normalizers because the OpenAPI
  * document does not publish response schemas.
  */
+import { OPEN_PA_STATUSES, PAGE, allPages } from '../utils/paging';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
 import { FRESH } from '../http/cache';
@@ -236,14 +237,17 @@ export class PaApi {
     return this.api.get(`/pa/policies/${encodeURIComponent(id)}/versions/${encodeURIComponent(String(version))}`).pipe(map(b => N.toPolicy(N.unwrap(b) as Record<string, unknown>)));
   }
   /** No overview endpoint in v1.2.0: computed from the request list plus PA alerts. */
+  /** No overview endpoint: counts every PA request (all pages, not just the first 200) plus the latest 5 PA alerts. */
   overview(alerts: AlertsApi, fresh = false): Observable<PaOverview> {
-    return forkJoin([this.list({ limit: 200 }, fresh), alerts.list({ module: 'PRIOR_AUTH', limit: 5 }, fresh)]).pipe(map(([p, a]) => {
+    return forkJoin([allPages(o => this.list({ limit: PAGE, offset: o }, fresh)), alerts.list({ module: 'PRIOR_AUTH', limit: 5 }, fresh)]).pipe(map(([p, a]) => {
       const r = p.items;
+      const open = r.filter(x => !['COMPLETED', 'CANCELLED'].includes(x.status));
       return {
-        total: p.total ?? r.length,
-        pending: r.filter(x => !['COMPLETED', 'CANCELLED', 'SUBMITTED_EXTERNALLY'].includes(x.status)).length,
-        sla_at_risk: r.filter(x => x.sla_state === 'AT_RISK').length, sla_breached: r.filter(x => x.sla_state === 'BREACHED').length,
+        total: r.length,
+        pending: r.filter(x => OPEN_PA_STATUSES.includes(x.status)).length,
+        sla_at_risk: open.filter(x => x.sla_state === 'AT_RISK').length, sla_breached: open.filter(x => x.sla_state === 'BREACHED').length,
         missing_evidence: r.filter(x => x.readiness === 'INSUFFICIENT_EVIDENCE').length, policy_unknown: r.filter(x => x.readiness === 'POLICY_UNKNOWN').length,
+        needs_review: r.filter(x => x.readiness === 'REVIEW_REQUIRED').length,
         ready_for_review: r.filter(x => x.readiness === 'READY_FOR_STAFF_REVIEW').length, recent_alerts: a.items,
       };
     }));

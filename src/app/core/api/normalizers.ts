@@ -168,7 +168,7 @@ export function toNotification(r: Raw): NotificationListItem {
 
 /** Backend sends status COMPLETED (also accepts SUCCESS/SUCCEEDED); FAILED/ERROR → FAILED; ai_available=false → UNAVAILABLE. */
 function aiStatus(s: unknown, hasOutput: boolean, available: unknown): AiAnalysis['status'] {
-  if (available === false) return 'UNAVAILABLE';
+  if (available === false && !hasOutput) return 'UNAVAILABLE';
   const v = String(s ?? '').toUpperCase();
   if (['COMPLETED', 'SUCCESS', 'SUCCEEDED', 'DONE', 'OK'].includes(v)) return hasOutput ? 'SUCCESS' : 'UNAVAILABLE';
   if (['FAILED', 'ERROR', 'TIMEOUT'].includes(v)) return 'FAILED';
@@ -178,9 +178,15 @@ export function toAi(r: Raw | null | undefined): AiAnalysis | null {
   if (!r || !Object.keys(r).length) return null;
   const out = obj(pick(r, 'output', 'output_json', 'result'));
   const has = Object.keys(out).length > 0;
+  const model = str(r, 'model_deployment', 'model');
+  // The backend still returns text when the AI model is unreachable (model "disabled", disclaimer "AI was unavailable"):
+  // that text is its rule-based fallback, not AI output, and is flagged so the screen can say so.
+  const fallback = has && (pick(r, 'ai_available') === false || /^(disabled|none|fallback|rules?|stub|mock)$/i.test(model)
+    || /AI (was|is) (unavailable|disabled|not configured)/i.test(str(out, 'disclaimer')));
   return {
+    fallback,
     id: str(r, 'id'), entity_type: upper(pick(r, 'entity_type'), 'ALERT'), entity_id: str(r, 'entity_id'),
-    model_deployment: str(r, 'model_deployment', 'model'), prompt_version: str(r, 'prompt_version'),
+    model_deployment: model, prompt_version: str(r, 'prompt_version'),
     status: aiStatus(pick(r, 'status'), has, pick(r, 'ai_available')),
     latency_ms: num(r, 0, 'latency_ms'), created_at: str(r, 'created_at'), error_message: pick(r, 'error_message', 'error.message', 'error'),
     output: has ? {
@@ -227,7 +233,8 @@ export function toAlertDetail(body: unknown): AlertDetail {
   };
 }
 function toRelatedEvent(e: Raw): RelatedEvent {
-  return { id: str(e, 'event_code', 'id'), occurred_at: str(e, 'occurred_at'), http_status: pick(e, 'http_status'), response_time_ms: pick(e, 'response_time_ms'), result: upper(pick(e, 'result'), 'ERROR'), error_code: pick(e, 'error_code'), message_type: pick(e, 'message_type', 'resource_type', 'type') };
+  return { id: str(e, 'event_code', 'id'), occurred_at: str(e, 'occurred_at'), http_status: pick(e, 'http_status'), response_time_ms: pick(e, 'response_time_ms'), result: pick(e, 'result') ? upper(pick(e, 'result'), 'ERROR') : undefined, error_code: pick(e, 'error_code'), message_type: pick(e, 'message_type', 'resource_type', 'type'),
+    details: Object.entries(obj(pick(e, 'payload', 'payload_json', 'details'))).filter(([, v]) => v != null && v !== '' && typeof v !== 'object').map(([key, value]) => ({ key, value: String(value) })) };
 }
 function toAlertEvent(t: Raw): AlertEvent {
   const payload = obj(pick(t, 'event_payload'));
@@ -417,7 +424,7 @@ export function toPolicy(r: Raw): PaPolicy {
 
 export function toEvidence(r: Raw): ClinicalEvidence {
   return {
-    id: str(r, 'evidence_code', 'id'), evidence_type: str(r, 'evidence_type'), description: str(r, 'description', 'summary'),
+    id: str(r, 'evidence_code', 'id'), evidence_type: str(r, 'evidence_type', 'type', 'evidence_kind', 'category', 'kind'), description: str(r, 'description', 'summary'),
     evidence_date: pick<string>(r, 'evidence_date')?.slice(0, 10), source_label: str(r, 'source_label', 'source'),
     availability_status: (() => { const a = upper<string>(pick(r, 'availability_status'), 'AVAILABLE'); return (a === 'UNAVAILABLE' ? 'MISSING' : a) as ClinicalEvidence['availability_status']; })(),
   };
@@ -522,7 +529,7 @@ const PROCESSING_LABELS: Record<string, string> = {
  *   foundry: { calls, failures, avg_latency_ms }, email_provider: { calls, failures },
  *   processing: { interface_ms|pa_ms|foundry_ms|worker_job_ms: { count, avg, p95 } }, worker_backlog_latest,
  *   telemetry: { exporting_to_application_insights, azure_read_access_configured, enabled }, event_catalog: [...] }
- * Alternative field names are still accepted; anything else is visible in the screen's "Raw response" panel.
+ * Alternative field names are still accepted.
  */
 export function toMonitoringSummary(body: unknown, minutes: number, module: string): MonitoringSummary {
   const r = obj(unwrap(body));

@@ -33,7 +33,6 @@ const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n
         <div class="field"><label for="f10">Entity type</label><select id="f10" name="et" [(ngModel)]="f.entity_type" [disabled]="!!f.alert_id"><option value="">All</option>@for (t of entityTypes; track t) { <option [value]="t">{{ t }}</option> }</select></div>
         <div class="field"><label for="f6">Role</label><select id="f6" name="role" [(ngModel)]="f.role"><option value="">All roles</option>@for (r of roles; track r) { <option [value]="r">{{ r }}</option> }</select></div>
         <div class="field"><label for="f7">Alert ID</label><input id="f7" name="alert_id" [(ngModel)]="f.alert_id" placeholder="ALT-1001" /></div>
-        <div class="field"><label for="f8">Correlation ID</label><input id="f8" name="correlation_id" [(ngModel)]="f.correlation_id" placeholder="CORR-9001" /></div>
         <div class="field"><label for="f9">Outcome</label><select id="f9" name="outcome" [(ngModel)]="f.outcome"><option value="">All outcomes</option><option value="SUCCESS">Success</option><option value="REJECTED">Rejected (403 / 409 / 429)</option><option value="BLOCKED">Blocked</option><option value="FAILED">Failed</option></select></div>
       </div>
       <div class="row end gap-8 mt-16"><button type="button" class="btn" (click)="reset()">Reset</button><button type="submit" class="btn pri">Search</button></div>
@@ -42,14 +41,13 @@ const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n
     <div class="muted">{{ page().total ?? rows().length }} results@if (f.module || f.role) { · module / role filtered on this page }</div>
     <div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(300px,1fr)">
       <div class="card flush"><div class="table-wrap"><table>
-        <thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Alert ID</th><th>Correlation</th><th>Outcome</th></tr></thead>
+        <thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Alert ID</th><th>Outcome</th></tr></thead>
         <tbody>
           @for (r of rows(); track r.id) {
             <tr class="clickable" [class.selected]="selected()?.id === r.id" (click)="selected.set(r)">
               <td style="white-space:nowrap">{{ r.created_at | localTime }}</td><td class="nowrap">{{ r.actor_id | userName: r.actor : 'system' }}</td><td>{{ r.actor_role }}</td>
               <td class="mono">{{ r.action }}</td>
               <td class="mono">@if (r.alert_id) { <a [routerLink]="['/alerts', r.alert_id]" (click)="$event.stopPropagation()">{{ r.alert_id }}</a> } @else { — }</td>
-              <td class="mono">{{ r.correlation_id }}</td>
               <td><app-badge [value]="r.outcome" [label]="r.outcome_detail || r.outcome" /></td>
             </tr>
           }
@@ -85,7 +83,7 @@ export class AuditComponent {
   ];
   readonly actions = ['ALERT_CREATED', 'ALERT_ACKNOWLEDGED', 'ALERT_STATUS_CHANGED', 'ALERT_NOTE_ADDED', 'ALERT_EMAIL_SENT', 'ALERT_EMAIL_FAILED',
     'ALERT_EMAIL_DELIVERED', 'ALERT_EMAIL_RESEND_REQUESTED', 'AI_ANALYSIS_COMPLETED', 'PA_CRITERIA_EVALUATED', 'PA_REQUEST_UPDATED',
-    'PA_EVIDENCE_ATTACHED', 'DRAFT_PACKET_CREATED', 'DRAFT_PACKET_REVIEWED', 'SYNTHETIC_SCENARIO_EXECUTED', 'NOTIFICATION_SETTINGS_CHANGED', 'USER_SIGNED_IN'];
+    'PA_EVIDENCE_ATTACHED', 'DRAFT_PACKET_CREATED', 'DRAFT_PACKET_REVIEWED', 'NOTIFICATION_SETTINGS_CHANGED', 'USER_SIGNED_IN'];
   readonly roles = ['ADMIN', 'INTERFACE_SUPPORT', 'PA_COORDINATOR', 'REVIEWER', 'READ_ONLY', 'SYSTEM'];
   range = 'Last 7 days';
   f: AuditFilter = this.blank();
@@ -105,7 +103,7 @@ export class AuditComponent {
   search(offset = 0, fresh = false) { this.api.search({ ...this.f, limit: this.limit, offset }, fresh).subscribe(p => { this.page.set(p); this.selected.set(p.items[0] ?? null); }); }
 
   exportCsv() {
-    const head = ['created_at', 'actor', 'actor_role', 'action', 'alert_id', 'entity_type', 'entity_id', 'correlation_id', 'outcome', 'outcome_detail', 'reason'];
+    const head = ['created_at', 'actor', 'actor_role', 'action', 'alert_id', 'entity_type', 'entity_id', 'outcome', 'outcome_detail', 'reason'];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csv = [head.join(','), ...this.rows().map(r => head.map(h => esc((r as unknown as Record<string, unknown>)[h])).join(','))].join('\n');
     const a = document.createElement('a');

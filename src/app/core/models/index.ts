@@ -110,7 +110,9 @@ export interface ResendResponse { notification: EmailNotification; attempt: Emai
 export interface AlertEvent { id: string; event_type: string; detail: string; actor?: string; occurred_at: string; }
 export interface RelatedEvent {
   id: string; occurred_at: string; http_status?: number; response_time_ms?: number;
-  result: EventResult; error_code?: string; message_type?: string;
+  result?: EventResult; error_code?: string; message_type?: string;
+  /** Finding details for rule events (PA findings, SLA checks): e.g. { request_id, overdue_minutes, status }. */
+  details?: { key: string; value: string }[];
 }
 export interface RuleSummary { rule_code: string; name: string; threshold: string; observed: string; }
 
@@ -119,6 +121,8 @@ export interface AiAnalysis {
   entity_type: 'ALERT' | 'PA_REQUEST';
   entity_id: string;
   model_deployment: string;
+  /** True when the backend could not reach the AI model and returned its rule-based fallback text (model "disabled", "AI was unavailable"). */
+  fallback?: boolean;
   prompt_version: string;
   status: 'SUCCESS' | 'FAILED' | 'UNAVAILABLE';
   latency_ms: number;
@@ -345,7 +349,7 @@ export interface PaRequestDetail {
 export interface PaFilter { status?: string; readiness?: string; owner_id?: string; payer_id?: string; procedure_code?: string; sla_state?: string; q?: string; limit?: number; offset?: number; }
 export interface PaOverview {
   total: number; pending: number; sla_at_risk: number; sla_breached: number;
-  missing_evidence: number; policy_unknown: number; ready_for_review: number; recent_alerts: Alert[];
+  missing_evidence: number; policy_unknown: number; needs_review: number; ready_for_review: number; recent_alerts: Alert[];
 }
 
 // ---------- additions for the v1.2.0 API contract ----------

@@ -1,4 +1,9 @@
-/** Local / demo configuration. useMockApi=true serves /api/v1 from the in-memory mock backend. */
+/**
+ * Local development against the Azure backend (https://hc-ai-monitoring-dvgqdvdugshwbtaq.eastus-01.azurewebsites.net).
+ * `ng serve` proxies /api to Azure (proxy.conf.json), so the browser stays same-origin and needs no CORS.
+ * Local FastAPI instead: `npm run start:local` (proxy.local.conf.json → http://localhost:8000).
+ * Offline demo with the in-browser mock backend: `npm run start:demo`.
+ */
 export const environment = {
   production: false,
   apiBaseUrl: '/api/v1',

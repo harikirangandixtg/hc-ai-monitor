@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "build:demo": "ng build --configuration demo",
-    "start:demo": "ng serve --configuration demo"
+    "start:demo": "ng serve --configuration demo",
+    "start:local": "ng serve --proxy-config proxy.local.conf.json"
   },
   "private": true,
   "dependencies": {

@@ -12,7 +12,7 @@ import { BadgeComponent, PageHeaderComponent } from '../../shared/components/ui'
   standalone: true,
   imports: [FormsModule, HasRoleDirective, BadgeComponent, PageHeaderComponent],
   template: `
-    <app-page-header kicker="Interface Monitoring" title="Interface Registry" subtitle="Monitored synthetic interfaces, owners and thresholds">
+    <app-page-header kicker="Interface Monitoring" title="Interface Registry" subtitle="Monitored interfaces, owners and thresholds">
       <select aria-label="Protocol" style="width:auto" [(ngModel)]="protocol" (ngModelChange)="load()"><option value="">Protocol: All</option><option value="HL7_V2">HL7 v2</option><option value="FHIR_R4">FHIR R4</option><option value="REST">REST</option></select>
       <select aria-label="Health" style="width:auto" [(ngModel)]="health" (ngModelChange)="load()"><option value="">Health: All</option><option>HEALTHY</option><option>DEGRADED</option><option>DOWN</option><option>UNKNOWN</option></select>
       <button *appHasRole="['ADMIN', 'INTERFACE_SUPPORT']" type="button" class="btn pri" (click)="showForm.set(!showForm())">{{ showForm() ? 'Close' : 'Register interface' }}</button>
@@ -20,7 +20,7 @@ import { BadgeComponent, PageHeaderComponent } from '../../shared/components/ui'
 
     @if (showForm()) {
       <form class="card" (ngSubmit)="register()">
-        <h2>Register a synthetic interface</h2>
+        <h2>Register an interface</h2>
         <div class="grid form">
           <div class="field"><label for="r1">Interface code</label><input id="r1" name="code" [(ngModel)]="draft.interface_code" placeholder="INT-NEW-QA" pattern="[A-Za-z0-9_-]{3,60}" required /></div>
           <div class="field"><label for="r2">Name</label><input id="r2" name="name" [(ngModel)]="draft.name" minlength="3" required /></div>

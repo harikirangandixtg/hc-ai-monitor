@@ -20,7 +20,7 @@ const TITLES: Record<ScenarioModule, string> = { INTERFACE: 'Interface Monitorin
   standalone: true,
   imports: [FormsModule, RouterLink, HasRoleDirective, BadgeComponent, PageHeaderComponent],
   template: `
-    <app-page-header [kicker]="title()" title="Scenario Simulator" subtitle="Replay the documented synthetic scenarios against the API">
+    <app-page-header [kicker]="title()" title="Scenario Simulator" subtitle="Replay the documented scenarios against the API">
       <button *appHasRole="['ADMIN']" type="button" class="btn" (click)="reset()" [disabled]="running()">Reset demo data</button>
     </app-page-header>
     <div class="grid two">
@@ -46,7 +46,7 @@ const TITLES: Record<ScenarioModule, string> = { INTERFACE: 'Interface Monitorin
                 <div class="field"><label for="c">Event count (1–500)</label><input id="c" type="number" min="1" max="500" [(ngModel)]="count" /></div>
                 <div class="field"><label for="seed">Random seed</label><input id="seed" type="number" [(ngModel)]="seed" /></div>
               </div>
-            } @else { <p class="muted small">This scenario runs with its built-in synthetic data.</p> }
+            } @else { <p class="muted small">This scenario runs with its built-in data.</p> }
             <div class="row gap-8 mt-16"><button type="button" class="btn pri" (click)="run(s)" [disabled]="running()">{{ running() ? 'Running…' : 'Run ' + s.id }}</button></div>
             @if (s.expected) { <p class="muted small">Expected detection: {{ s.expected }}</p> }
           } @else { <p class="muted">Select a scenario.</p> }
@@ -59,7 +59,7 @@ const TITLES: Record<ScenarioModule, string> = { INTERFACE: 'Interface Monitorin
                 <div class="row gap-10" style="align-items:flex-start"><span class="pill" [class]="'pill ' + tone(st.stage)" style="min-width:64px;text-align:center">{{ st.stage }}</span><span>{{ st.detail }}</span></div>
               }
             </div>
-            <p class="small mt-16">Run <span class="mono">{{ r.run_id }}</span>@if (r.correlation_id) { · correlation <span class="mono">{{ r.correlation_id }}</span> }
+            <p class="small mt-16">Run <span class="mono">{{ r.run_id }}</span>
               @if (r.alert_id) { · <a [routerLink]="['/alerts', r.alert_id]">Open alert</a> }</p>
           } @else { <p class="muted">No run yet.</p> }
         </div>

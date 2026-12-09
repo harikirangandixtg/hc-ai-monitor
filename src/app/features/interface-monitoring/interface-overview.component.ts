@@ -1,11 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { forkJoin } from 'rxjs';
 import { AlertsApi, InterfaceApi } from '../../core/api/api.services';
 import { Alert, InterfaceDef, InterfaceOverview, MetricPoint, Protocol } from '../../core/models';
-import { BadgeComponent, LoadingComponent, LocalTimePipe, PageHeaderComponent } from '../../shared/components/ui';
+import { BadgeComponent, InfoTipComponent, LoadingComponent, LocalTimePipe, PageHeaderComponent } from '../../shared/components/ui';
 
 const LABEL: Record<Protocol, string> = { HL7_V2: 'HL7 v2', FHIR_R4: 'FHIR R4', REST: 'REST APIs' };
 
@@ -16,44 +16,47 @@ const LABEL: Record<Protocol, string> = { HL7_V2: 'HL7 v2', FHIR_R4: 'FHIR R4', 
 @Component({
   selector: 'app-interface-overview',
   standalone: true,
-  imports: [FormsModule, RouterLink, DecimalPipe, BadgeComponent, LoadingComponent, LocalTimePipe, PageHeaderComponent],
+  imports: [FormsModule, RouterLink, DecimalPipe, InfoTipComponent, BadgeComponent, LoadingComponent, LocalTimePipe, PageHeaderComponent],
   template: `
-    <app-page-header kicker="Interface Monitoring" title="Interface Overview" subtitle="Simulated HL7 v2, FHIR R4 and REST traffic">
+    <app-page-header kicker="Interface Monitoring" title="Interface Overview" subtitle="HL7 v2, FHIR R4 and REST interface traffic">
       <select aria-label="Window" style="width:auto" [(ngModel)]="hours" (ngModelChange)="load()"><option [ngValue]="1">Last 1 h</option><option [ngValue]="6">Last 6 h</option><option [ngValue]="24">Last 24 h</option><option [ngValue]="168">Last 7 days</option></select>
       <a class="btn" routerLink="/interfaces/registry">Registry</a>
     </app-page-header>
     @if (ov(); as o) {
       <div class="grid kpis">
-        <div class="card kpi"><div class="lbl">Interfaces</div><div class="value">{{ o.totals.interfaces || interfaces().length }}</div><div class="muted">{{ o.totals.healthy }} healthy · {{ o.totals.degraded }} degraded · {{ o.totals.down }} down@if (o.totals.unknown) { · {{ o.totals.unknown }} unknown }</div></div>
-        <div class="card kpi"><div class="lbl">Events · {{ windowLabel(o.hours) }}</div><div class="value">{{ o.totals.events | number }}</div><div class="muted">{{ o.totals.failed | number }} failed</div></div>
-        <div class="card kpi"><div class="lbl">Failure rate</div>@if (o.totals.events) { <div class="value" [class.tone-crit]="o.totals.failed > 0">{{ (o.totals.failed * 100) / o.totals.events | number:'1.1-1' }}%</div><div class="muted">across all protocols</div> }
-          @else { <div class="value muted">—</div><div class="muted">no events in this window</div> }</div>
-        <div class="card kpi"><div class="lbl">Open interface alerts</div><div class="value">{{ openAlerts().length }}</div><div class="muted">{{ critical() }} critical</div></div>
+        <div class="card kpi clickable-card" role="link" tabindex="0" (click)="go('/interfaces/registry')" (keydown.enter)="go('/interfaces/registry')">
+          <div class="lbl">Interfaces<app-info text="All monitored interfaces and their current health.\nHealthy: messages flowing within limits.\nDegraded: errors or slow responses above the warning limit.\nDown: failing beyond the critical limit.\nNo traffic: no messages received recently, so health can't be judged yet." /></div>
+          <div class="value">{{ o.totals.interfaces || interfaces().length }}</div>
+          <div class="muted sub">{{ o.totals.healthy }} healthy · {{ o.totals.degraded }} degraded · {{ o.totals.down }} down@if (o.totals.unknown) { · {{ o.totals.unknown }} no traffic }</div>
+        </div>
+        <div class="card kpi">
+          <div class="lbl">Failure rate<app-info text="Share of messages in the selected window that failed (errors, rejections, NACKs or timeouts)." /></div>
+          @if (o.totals.events) { <div class="value" [class.tone-crit]="o.totals.failed > 0">{{ (o.totals.failed * 100) / o.totals.events | number:'1.1-1' }}%</div><div class="muted sub">across all protocols</div> }
+          @else { <div class="value muted">—</div><div class="muted sub">no messages in this window</div> }
+        </div>
+        <div class="card kpi clickable-card" role="link" tabindex="0" (click)="go('/alerts', { module: 'INTERFACE' })" (keydown.enter)="go('/alerts', { module: 'INTERFACE' })">
+          <div class="lbl">Open interface alerts<app-info align="left" text="Interface alerts not yet resolved or closed. Click the card to open them in Alerts & Incidents." /></div>
+          <div class="value">{{ openAlerts().length }}</div><div class="muted sub">{{ critical() }} critical</div>
+        </div>
       </div>
 
-      @if (!o.totals.events) {
-        <div class="note" role="status">
-          <b>No interface traffic in the {{ windowLabel(o.hours) }} window.</b> The API returned 0 events{{ o.totals.unknown ? ' and ' + o.totals.unknown + ' interfaces with UNKNOWN health' : '' }}.
-          Health, failure rates, trends and alerts appear once events are ingested.
-          Try a longer window.
-        </div>
-      }
       <div class="grid three">
         @for (p of protocols(); track p.protocol) {
-          <div class="card">
-            <div class="card-head"><h2>{{ p.label }}</h2><app-badge [value]="p.health" /></div>
+          <div class="card clickable-card" role="link" tabindex="0" (click)="openProtocol(p.protocol, o.hours)" (keydown.enter)="openProtocol(p.protocol, o.hours)">
+            <div class="card-head"><h2>{{ p.label }}<app-info [text]="'All ' + p.label + ' interfaces together, for the selected window. Status is the worst status among them.\nFailure: share of messages that failed.\nP95 response: 95% of messages were answered faster than this; — means the messages carried no response time.\nClick the card to see these messages.'" /></h2>@if (p.health !== 'UNKNOWN') { <app-badge [value]="p.health" /> } @else if (!p.events) { <app-badge value="UNKNOWN" label="NO TRAFFIC" /> }</div>
             <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-              <div><div class="lbl">Events</div><b style="font-size:18px">{{ p.events | number }}</b></div>
-              <div><div class="lbl">Failure</div><b style="font-size:18px">{{ p.failure_pct | number:'1.1-1' }}%</b></div>
-              <div><div class="lbl">p95</div><b style="font-size:18px">{{ p.p95_ms | number }} ms</b></div>
+              <div><div class="lbl">Messages</div><b style="font-size:18px">{{ p.events | number }}</b></div>
+              <div><div class="lbl">Failure</div><b style="font-size:18px">@if (p.events) { {{ p.failure_pct | number:'1.1-1' }}% } @else { — }</b></div>
+              <div><div class="lbl">P95 response</div><b style="font-size:18px">@if (p.events && p.p95_ms) { {{ p.p95_ms | number }} ms } @else { — }</b></div>
             </div>
           </div>
         }
       </div>
 
+      @if (o.totals.events) {
       <div class="grid two">
         <div class="card">
-          <div class="card-head"><h2>Volume vs failures</h2>
+          <div class="card-head"><h2>Volume vs failures<app-info text="Messages processed (green) and failed (red) over time for the interface you pick." /></h2>
             <select aria-label="Interface for trend" style="width:auto" [(ngModel)]="trendFor" (ngModelChange)="loadTrend()">
               @for (i of interfaces(); track i.id) { <option [value]="i.id">{{ i.code }}</option> }
             </select>
@@ -69,9 +72,9 @@ const LABEL: Record<Protocol, string> = { HL7_V2: 'HL7 v2', FHIR_R4: 'FHIR R4', 
           } @else { <p class="muted">No metrics for this interface in the last {{ hours }} h.</p> }
         </div>
         <div class="card flush">
-          <div class="card-head"><h2>Top failing interfaces</h2></div>
+          <div class="card-head"><h2>Top failing interfaces<app-info align="left" text="Interfaces with the highest failure share in the selected window.\nP95 response: 95% of messages were answered faster than this." /></h2></div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Interface</th><th>Failures</th><th>Failure %</th><th>p95</th></tr></thead>
+            <thead><tr><th>Interface</th><th>Failures</th><th>Failure %</th><th>P95 response</th></tr></thead>
             <tbody>
               @for (t of topFailing(); track t.interface_id) { <tr><td class="mono">{{ t.interface_code }}</td><td><b>{{ t.failures | number }}</b></td><td>{{ t.failure_pct | number:'1.1-1' }}%</td><td>{{ t.p95_ms | number }} ms</td></tr> }
               @empty { <tr><td colspan="4" class="muted">No failures in this window</td></tr> }
@@ -79,9 +82,10 @@ const LABEL: Record<Protocol, string> = { HL7_V2: 'HL7 v2', FHIR_R4: 'FHIR R4', 
           </table></div>
         </div>
       </div>
+      }
 
       <div class="card flush">
-        <div class="card-head"><h2>Active interface alerts</h2><a routerLink="/alerts">All alerts</a></div>
+        <div class="card-head"><h2>Active interface alerts<app-info text="Interface alerts that are still open, newest activity last seen. Click an alert ID for its details and AI analysis." /></h2><a routerLink="/alerts" [queryParams]="{ module: 'INTERFACE' }">All interface alerts</a></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Alert</th><th>Interface</th><th>Severity</th><th>Title</th><th>Status</th><th>Email</th><th>Last seen</th></tr></thead>
           <tbody>
@@ -109,7 +113,14 @@ export class InterfaceOverviewComponent {
   critical = computed(() => this.openAlerts().filter(a => a.severity === 'CRITICAL').length);
 
   /** Uses by_protocol from the overview endpoint; falls back to aggregating the interface list. */
-  protocols = computed(() => (this.ov()?.by_protocol ?? []).map(p => ({ ...p, label: LABEL[p.protocol] ?? p.protocol })));
+  protocols = computed(() => {
+    const rank: Record<string, number> = { DOWN: 3, DEGRADED: 2, HEALTHY: 1, UNKNOWN: 0 };
+    return (this.ov()?.by_protocol ?? []).map(p => {
+      // The overview rows may carry no health: use the worst current health of that protocol's interfaces.
+      const worst = this.interfaces().filter(i => i.protocol === p.protocol).reduce((w, i) => (rank[i.health] ?? 0) > (rank[w] ?? 0) ? i.health : w, 'UNKNOWN' as string);
+      return { ...p, health: p.health !== 'UNKNOWN' ? p.health : worst, label: LABEL[p.protocol] ?? p.protocol };
+    });
+  });
   topFailing = computed(() => {
     const o = this.ov();
     if (o?.top_failing.length) return o.top_failing;
@@ -117,7 +128,14 @@ export class InterfaceOverviewComponent {
       .map(i => ({ interface_id: i.id, interface_code: i.code, failures: 0, failure_pct: i.stats.failure_pct, p95_ms: i.stats.p95_ms }));
   });
 
+  private router = inject(Router);
   constructor() { this.load(); }
+  go(path: string, queryParams?: Record<string, string>) { this.router.navigate([path], { queryParams }); }
+  /** Opens the message monitor for this protocol with the same rolling window (hours), so the rows match the card. */
+  openProtocol(protocol: string, hours: number) {
+    if (protocol === 'HL7_V2') this.go('/interfaces/hl7', { hours: String(hours) });
+    else this.go('/interfaces/fhir-api', { hours: String(hours), protocol });
+  }
   windowLabel(h: number) { return h >= 168 && h % 24 === 0 ? `last ${h / 24} days` : `last ${h} h`; }
 
   load() {

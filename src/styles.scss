@@ -101,8 +101,8 @@ pre.code.light { background: var(--bg); color: var(--ink); }
 .card h2, .card-head h2 { font-size: 15px; letter-spacing: -.005em; }
 h1 { font-size: 24px; letter-spacing: -.015em; }
 .page-head { padding-bottom: 4px; }
-.kpi { position: relative; overflow: hidden; }
-.kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg, #14b8a6, #0b6e79); }
+.kpi { position: relative; overflow: visible; }
+.kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: var(--radius) 0 0 var(--radius); background: linear-gradient(180deg, #14b8a6, #0b6e79); }
 .kpi .value { font-size: 32px; letter-spacing: -.02em; }
 th { background: #f8fafc; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
 table { border-radius: 10px; }
@@ -139,3 +139,19 @@ td .pill { max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical
 ul.telemetry { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 6px; }
 ul.telemetry li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 10px; background: #f0f7fa; border-left: 3px solid #38bdf8; border-radius: 6px; font-size: 13px; }
 ul.telemetry li span:first-child { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+/* Info icon tooltip (app-info) */
+.info-tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px;
+  border-radius: 50%; border: 1px solid #98a2b3; color: #667085; font: italic 600 10px/1 Georgia, serif; cursor: help; vertical-align: middle;
+  text-transform: none; letter-spacing: 0; }
+.info-tip:hover, .info-tip:focus { border-color: var(--brand, #0f766e); color: var(--brand, #0f766e); outline: none; }
+.info-pop { display: none; position: absolute; z-index: 50; top: calc(100% + 8px); left: -10px; width: 280px; padding: 10px 12px; border-radius: 8px;
+  background: #1d2939; color: #fff; font-family: Inter, system-ui, sans-serif; font-size: 12.5px; font-weight: 400; line-height: 1.5; font-style: normal; text-align: left; white-space: pre-line; box-shadow: 0 8px 24px rgba(16,24,40,.2); }
+.info-pop.left { left: auto; right: -10px; }
+.info-tip:hover .info-pop, .info-tip:focus .info-pop { display: block; }
+
+.clickable-card { cursor: pointer; transition: box-shadow .15s, border-color .15s; }
+.clickable-card:hover, .clickable-card:focus-visible { border-color: #99d5cf; box-shadow: 0 4px 14px rgba(16,24,40,.08); outline: none; }
+.kpi .sub .ref { margin-right: 8px; color: var(--brand, #0f766e); font-size: 13px; text-decoration: none; }
+.kpi .sub .ref:hover { text-decoration: underline; }
+.kpi .sub .more { font-size: 13px; white-space: nowrap; }

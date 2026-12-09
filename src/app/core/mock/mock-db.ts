@@ -1,6 +1,6 @@
 /* eslint-disable max-len */
 /**
- * In-memory synthetic dataset for demo/offline mode (environment.useMockApi).
+ * In-memory dataset for demo/offline mode (environment.useMockApi).
  * All identifiers, payers and patients are fictional. Times are relative to "now" so the dashboard's
  * today / yesterday split always has data.
  */
@@ -50,6 +50,7 @@ export class MockDb {
     { id: 'IF-EVT-10024', interface_id: 'INT-FHIR-OBS-QA', event_type: 'FHIR_VALIDATION', protocol: 'FHIR_R4', resource_type: 'Observation', endpoint_label: '/fhir/Observation', http_status: 422, response_time_ms: 410, result: 'VALIDATION_FAILED', error_code: 'OperationOutcome: value[x] invalid', correlation_id: 'CORR-9006', occurred_at: ago(50), sanitized_payload: '{ "resourceType": "OperationOutcome", "issue": [{ "severity": "error", "code": "invalid", "diagnostics": "Observation.value[x]: unit missing (synthetic)" }] }' },
     { id: 'IF-EVT-10022', interface_id: 'INT-LAB-RESULTS-API', event_type: 'API_RESPONSE', protocol: 'REST', endpoint_label: '/api/lab-results', http_status: 504, response_time_ms: 30000, result: 'TIMEOUT', error_code: 'CONNECTION_TIMEOUT', correlation_id: 'CORR-9010', occurred_at: ago(31) },
     { id: 'IF-EVT-10020', interface_id: 'INT-SCHED-API', event_type: 'API_RESPONSE', protocol: 'REST', endpoint_label: '/api/schedule', http_status: 200, response_time_ms: 3410, result: 'WARNING', error_code: 'SLOW_RESPONSE', correlation_id: 'CORR-9012', occurred_at: ago(70) },
+    { id: 'IF-EVT-10019', interface_id: 'INT-HL7-ADT-QA', event_type: 'QUEUE_SNAPSHOT', protocol: 'HL7_V2', result: 'WARNING', correlation_id: '', occurred_at: ago(80) },
     { id: 'IF-EVT-10018', interface_id: 'INT-HL7-ADT-QA', event_type: 'HL7_MESSAGE', protocol: 'HL7_V2', message_type: 'ADT^A01', direction: 'INBOUND', ack: 'AE', result: 'VALIDATION_FAILED', error_code: 'PID-3 missing', correlation_id: 'CORR-8990', occurred_at: ago(85), sanitized_payload: 'MSH|^~\\&|SYN-ADT|SYN-HOSP|SYN-EHR|SYN-HOSP|20261130103211||ADT^A01|MSG-ADT-55812|T|2.5.1\nEVN|A01|20261130103211\nPID|1||||SYNTHETIC^PATIENT^A||19800101|F\nPV1|1|I|SYN-WARD^101^A' },
     { id: 'IF-EVT-10017', interface_id: 'INT-HL7-ADT-QA', event_type: 'HL7_MESSAGE', protocol: 'HL7_V2', message_type: 'ADT^A08', direction: 'INBOUND', ack: 'AA', result: 'SUCCESS', correlation_id: 'CORR-8989', occurred_at: ago(86) },
     { id: 'IF-EVT-10016', interface_id: 'INT-HL7-ADT-QA', event_type: 'HL7_MESSAGE', protocol: 'HL7_V2', message_type: 'ADT^A01', direction: 'INBOUND', ack: 'AE', result: 'VALIDATION_FAILED', error_code: 'PID-3 missing', correlation_id: 'CORR-8988', occurred_at: ago(87) },
@@ -81,30 +82,30 @@ export class MockDb {
   ];
 
   policies: PaPolicy[] = [
-    { id: 'POL-NW-MRI-LSPINE', payer: 'Northwind Health', plan_scope: ['PLAN-GOLD-01'], procedure_code: '72148', version: 3, effective_from: '2026-01-01', source_label: 'Synthetic demonstration policy', source_reference: 'synthetic-data/policies/nw-mri-lspine-v3.json', verification_status: 'VERIFIED', synthetic: true,
+    { id: 'POL-NW-MRI-LSPINE', payer: 'Northwind Health', plan_scope: ['PLAN-GOLD-01'], procedure_code: '72148', version: 3, effective_from: '2026-01-01', source_label: 'demonstration policy', source_reference: 'synthetic-data/policies/nw-mri-lspine-v3.json', verification_status: 'VERIFIED', synthetic: true,
       criteria: [
         { id: 'C1', text: 'Relevant symptoms or diagnosis documented', required_evidence: ['clinical_note', 'diagnosis'] },
         { id: 'C2', text: 'Prior conservative treatment history documented', required_evidence: ['treatment_history'] },
         { id: 'C3', text: 'No lumbar MRI in the prior 12 months', required_evidence: ['imaging_history'] },
       ] },
-    { id: 'POL-NW-MRI-KNEE', payer: 'Northwind Health', plan_scope: ['PLAN-GOLD-01'], procedure_code: '73721', version: 2, effective_from: '2026-03-01', source_label: 'Synthetic demonstration policy', source_reference: 'synthetic-data/policies/nw-mri-knee-v2.json', verification_status: 'VERIFIED', synthetic: true,
+    { id: 'POL-NW-MRI-KNEE', payer: 'Northwind Health', plan_scope: ['PLAN-GOLD-01'], procedure_code: '73721', version: 2, effective_from: '2026-03-01', source_label: 'demonstration policy', source_reference: 'synthetic-data/policies/nw-mri-knee-v2.json', verification_status: 'VERIFIED', synthetic: true,
       criteria: [
         { id: 'C1', text: 'Knee symptoms documented', required_evidence: ['clinical_note', 'diagnosis'] },
         { id: 'C2', text: 'Conservative treatment for at least 6 weeks', required_evidence: ['treatment_history'] },
         { id: 'C3', text: 'X-ray completed first', required_evidence: ['imaging_report'] },
       ] },
-    { id: 'POL-CC-MRI-BRAIN', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '70551', version: 1, effective_from: '2025-06-01', effective_to: '2026-10-31', source_label: 'Synthetic demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-brain-v1.json', verification_status: 'STALE', synthetic: true,
+    { id: 'POL-CC-MRI-BRAIN', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '70551', version: 1, effective_from: '2025-06-01', effective_to: '2026-10-31', source_label: 'demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-brain-v1.json', verification_status: 'STALE', synthetic: true,
       criteria: [
         { id: 'C1', text: 'Neurological symptoms documented', required_evidence: ['clinical_note'] },
         { id: 'C2', text: 'Specialist referral present', required_evidence: ['referral'] },
       ] },
-    { id: 'POL-CC-MRI-BRAIN', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '70551', version: 2, effective_from: '2026-11-01', source_label: 'Synthetic demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-brain-v2.json', verification_status: 'VERIFIED', synthetic: true,
+    { id: 'POL-CC-MRI-BRAIN', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '70551', version: 2, effective_from: '2026-11-01', source_label: 'demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-brain-v2.json', verification_status: 'VERIFIED', synthetic: true,
       criteria: [
         { id: 'C1', text: 'Neurological symptoms documented', required_evidence: ['clinical_note'] },
         { id: 'C2', text: 'Specialist referral present', required_evidence: ['referral'] },
         { id: 'C3', text: 'No brain MRI in the prior 6 months', required_evidence: ['imaging_history'] },
       ] },
-    { id: 'POL-CC-MRI-LSPINE', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '72148', version: 1, effective_from: '2026-02-01', source_label: 'Synthetic demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-lspine-v1.json', verification_status: 'VERIFIED', synthetic: true,
+    { id: 'POL-CC-MRI-LSPINE', payer: 'Contoso Care', plan_scope: ['PLAN-SILVER-02'], procedure_code: '72148', version: 1, effective_from: '2026-02-01', source_label: 'demonstration policy', source_reference: 'synthetic-data/policies/cc-mri-lspine-v1.json', verification_status: 'VERIFIED', synthetic: true,
       criteria: [
         { id: 'C1', text: 'Relevant symptoms documented', required_evidence: ['clinical_note'] },
         { id: 'C2', text: 'Conservative treatment documented', required_evidence: ['treatment_history'] },
@@ -258,7 +259,7 @@ export class MockDb {
         ai_analysis: this.aiForAlert(a1001, 40) },
       { alert: a1005, rule: R('DEPENDENCY_TIMEOUT', 'Dependency timeout', '≥ 5 timeouts in 5 min', '6 timeouts'), related_events: [{ id: 'IF-EVT-10022', occurred_at: ago(31), http_status: 504, response_time_ms: 30000, result: 'TIMEOUT', error_code: 'CONNECTION_TIMEOUT' }], timeline: tl(a1005), ai_analysis: null },
       { alert: a1002, rule: R('PA_EVIDENCE_MISSING', 'Required evidence missing', 'Any required criterion without evidence', 'C2 treatment_history missing'), related_events: [], timeline: tl(a1002), ai_analysis: null },
-      { alert: a1004, rule: R('PA_SLA_BREACHED', 'PA SLA breached', 'now > sla_due_at', 'Breached by 2h 10m'), related_events: [], timeline: tl(a1004), ai_analysis: null },
+      { alert: a1004, rule: R('PA_SLA_BREACHED', 'PA SLA breached', 'now > sla_due_at', 'Breached by 2h 10m'), related_events: [0, 5, 10].map(m => ({ id: `AEV-sla-${m}`, occurred_at: ago(m), message_type: 'SLA_BREACHED', payload: { request_id: a1004.source_entity_id, status: 'IN_REVIEW', overdue_minutes: 130 - m } } as unknown as RelatedEvent)), timeline: tl(a1004), ai_analysis: null },
       { alert: a1003, rule: R('HL7_NACK_SPIKE', 'HL7 NACK spike', '≥ 3 NACK in 5 min', '4 NACK (AE)'), related_events: [
         { id: 'IF-EVT-10018', occurred_at: ago(85), result: 'VALIDATION_FAILED', error_code: 'PID-3 missing', message_type: 'ADT^A01' },
         { id: 'IF-EVT-10016', occurred_at: ago(87), result: 'VALIDATION_FAILED', error_code: 'PID-3 missing', message_type: 'ADT^A01' }],
@@ -279,10 +280,10 @@ export class MockDb {
       id: `AI-${a.id}`, entity_type: 'ALERT', entity_id: a.id, model_deployment: 'gpt-4.1 (Foundry: hcai-qa)', prompt_version: 'alert-v1.3',
       status: 'SUCCESS', latency_ms: 3200, created_at: ago(minutes),
       output: isIf ? {
-        summary: `${a.source_entity_id} triggered ${a.rule_code}. The synthetic events share the same error pattern and started within one 5-minute window.`,
+        summary: `${a.source_entity_id} triggered ${a.rule_code}. The events share the same error pattern and started within one 5-minute window.`,
         observed_facts: ['All correlated errors share one error code', 'Latency rose sharply at the start of the window', 'Other interfaces of the same protocol remain healthy'],
         possible_causes: [{ cause: 'Downstream dependency slow or unavailable', confidence: 'MEDIUM' }, { cause: 'Connection pool exhaustion in the adapter', confidence: 'LOW' }],
-        impact: 'Requests to this synthetic endpoint fail or time out.',
+        impact: 'Requests to this endpoint fail or time out.',
         recommended_actions: [{ action: `Check dependency health and logs for ${a.correlation_id}`, requires_human_approval: true }, { action: 'Compare connection pool metrics with the previous hour', requires_human_approval: true }],
         unknowns: ['Downstream service logs were not supplied'],
         disclaimer: 'AI-assisted analysis; staff verification required.',
@@ -311,7 +312,7 @@ export class MockDb {
       r({ id: 'PA-10018', synthetic_patient_id: 'SYN-PAT-2010', payer: 'Northwind Health', plan_id: 'PLAN-GOLD-01', procedure_code: '73721', procedure_description: 'MRI knee without contrast', status: 'IN_REVIEW', owner: 'S. Iyer', diagnosis_codes: ['M25.561'] }, 51 * 60, 28 * 60),
     ];
     const ev = (id: string, type: string, desc: string, days: number | null, status: ClinicalEvidence['availability_status'] = 'AVAILABLE'): ClinicalEvidence =>
-      ({ id, evidence_type: type, description: desc, evidence_date: days === null ? undefined : ago(days * 24 * 60).slice(0, 10), source_label: 'Synthetic EHR extract', availability_status: status });
+      ({ id, evidence_type: type, description: desc, evidence_date: days === null ? undefined : ago(days * 24 * 60).slice(0, 10), source_label: 'EHR extract', availability_status: status });
     this.evidence = {
       'PA-10025': [ev('EV-301', 'clinical_note', 'Clinical note: low back pain 8 weeks', 10), ev('EV-302', 'diagnosis', 'Diagnosis M54.50', 10), ev('EV-303', 'imaging_history', 'No lumbar MRI in prior 12 months', 12)],
       'PA-10031': [ev('EV-311', 'clinical_note', 'Clinical note: recurrent headache', 5), ev('EV-312', 'referral', 'Neurology referral', 4), ev('EV-313', 'imaging_history', 'No brain MRI in 6 months', 4)],
@@ -327,7 +328,7 @@ export class MockDb {
     }
     this.packets['PA-10018'] = [{
       id: 'PKT-21', request_id: 'PA-10018', packet_version: 1, status: 'DRAFT', created_by: 'S. Iyer', created_at: ago(40),
-      content: { summary: 'MRI knee without contrast (73721) for SYN-PAT-2010. All three policy criteria are supported by evidence EV-221, EV-222, EV-224 and EV-225.', outstanding_items: [], disclaimer: 'Prepared with AI assistance from synthetic data. Checklist complete does not mean approved. Submission happens outside this application.' },
+      content: { summary: 'MRI knee without contrast (73721) for SYN-PAT-2010. All three policy criteria are supported by evidence EV-221, EV-222, EV-224 and EV-225.', outstanding_items: [], disclaimer: 'Prepared with AI assistance from data. Checklist complete does not mean approved. Submission happens outside this application.' },
     }];
   }
 

@@ -30,7 +30,7 @@ const REMEMBER_KEY = 'hcai.rememberedUsername';
     .brand { position: relative; display: flex; align-items: center; gap: 12px; }
     .mark { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #14b8a6, #0b6e79); display: flex; align-items: center; justify-content: center;
       box-shadow: 0 8px 24px rgba(20,184,166,.35), inset 0 0 0 1px rgba(255,255,255,.18); }
-    .brand b { color: #fff; font-size: 17px; display: block; } .brand small { color: #8fb3c4; font-size: 12px; }
+    .brand .nm { display: flex; flex-direction: column; line-height: 1.15; } .brand .l1 { color: #fff; font-size: 18px; font-weight: 700; } .brand .l2 { color: #5eead4; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
     .body { position: relative; margin: auto 0; padding: 40px 0; }
     h1 { color: #fff; font-size: 44px; line-height: 1.12; letter-spacing: -.025em; font-weight: 800; margin: 0 0 16px; max-width: 600px; }
     h1 em { font-style: normal; background: linear-gradient(90deg, #5eead4, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -45,7 +45,7 @@ const REMEMBER_KEY = 'hcai.rememberedUsername';
     .right { position: relative; display: flex; flex-direction: column; padding: 48px 96px 32px; background: linear-gradient(180deg, #fff 0%, #f7fafc 100%); }
     form { width: 100%; max-width: 420px; margin: auto 0; }
     .hello { font-size: 13px; font-weight: 700; color: #0b6e79; letter-spacing: .08em; text-transform: uppercase; }
-    h2 { font-size: 30px; letter-spacing: -.02em; margin: 8px 0 6px; color: #0f1b2d; }
+    h2 { font-size: 30px; letter-spacing: -.02em; margin: 8px 0 26px; color: #0f1b2d; }
     .sub { color: #667085; font-size: 14.5px; margin: 0 0 30px; }
     label { display: block; font-size: 13px; font-weight: 600; color: #344054; margin-bottom: 7px; }
     .input { position: relative; margin-bottom: 18px; }
@@ -106,11 +106,11 @@ const REMEMBER_KEY = 'hcai.rememberedUsername';
   `],
   template: `
     <div class="page">
-      <section class="left" aria-label="About HC AI Monitor">
+      <section class="left" aria-label="About Health Care AI Monitor">
         <div class="grid-bg"></div>
         <div class="brand">
           <div class="mark"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
-          <div><b>HC AI Monitor</b><small>Unified Ops Console</small></div>
+          <div class="nm"><span class="l1">Health Care</span><span class="l2">AI Monitor</span></div>
         </div>
 
         <div class="body">
@@ -137,8 +137,7 @@ const REMEMBER_KEY = 'hcai.rememberedUsername';
       <section class="right">
         <form (ngSubmit)="submit()" novalidate>
           <div class="hello">Welcome back</div>
-          <h2>Sign in to your console</h2>
-          <p class="sub">Use your organization account to continue.</p>
+          <h2>Sign in</h2>
 
           <label for="u">Username</label>
           <div class="input">
@@ -187,7 +186,7 @@ const REMEMBER_KEY = 'hcai.rememberedUsername';
 
         <div class="foot">
           <span class="secure">
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#98a2b3" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Synthetic data only · no PHI
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#98a2b3" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>No real patient data (PHI)
           </span>
           <a class="pw" [href]="brand.url || null" target="_blank" rel="noopener" [attr.aria-label]="'Powered by ' + brand.name">
             <span>Powered by</span><img src="xt-global-logo.png" [alt]="brand.name" height="30" />

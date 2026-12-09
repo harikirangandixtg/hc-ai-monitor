@@ -12,7 +12,7 @@ import { BadgeComponent, LoadingComponent, PageHeaderComponent } from '../../sha
   standalone: true,
   imports: [FormsModule, RouterLink, BadgeComponent, PageHeaderComponent],
   template: `
-    <app-page-header kicker="Prior Authorization" title="Policy Library" subtitle="Synthetic, versioned payer policies with provenance">
+    <app-page-header kicker="Prior Authorization" title="Policy Library" subtitle="Versioned payer policies with provenance">
       <form class="row gap-8" (ngSubmit)="load()">
         <input name="pid" aria-label="Payer ID" [(ngModel)]="f.payer_id" placeholder="Payer ID" style="width:150px" />
         <input name="cpt" aria-label="Procedure code" [(ngModel)]="f.procedure_code" placeholder="CPT" style="width:110px" />
@@ -21,13 +21,13 @@ import { BadgeComponent, LoadingComponent, PageHeaderComponent } from '../../sha
       </form>
     </app-page-header>
     <div class="card flush"><div class="table-wrap"><table>
-      <thead><tr><th>Policy</th><th>Version</th><th>Payer</th><th>Plan scope</th><th>CPT</th><th>Effective</th><th>Verification</th><th>Criteria</th></tr></thead>
+      <thead><tr><th>Policy</th><th>Version</th><th>Payer</th><th>Plan scope</th><th>CPT</th><th>Effective</th><th>Verification</th></tr></thead>
       <tbody>
         @for (p of list(); track p.id + '-' + p.version) {
           <tr><td><a class="mono" [routerLink]="['/pa/policies', p.id, 'versions', p.version]">{{ p.id }}</a></td><td>v{{ p.version }}</td><td>{{ p.payer }}</td>
             <td>{{ p.plan_scope.join(', ') || '—' }}</td><td>{{ p.procedure_code }}</td><td>{{ p.effective_from }} → {{ p.effective_to || 'open' }}</td>
-            <td><app-badge [value]="p.verification_status" /></td><td>{{ p.criteria.length }}</td></tr>
-        } @empty { <tr><td colspan="8" class="muted">No policies</td></tr> }
+            <td><app-badge [value]="p.verification_status" /></td></tr>
+        } @empty { <tr><td colspan="7" class="muted">No policies</td></tr> }
       </tbody>
     </table></div></div>`,
 })
@@ -47,7 +47,7 @@ export class PolicyLibraryComponent {
   template: `
     @if (p(); as p) {
       <app-page-header kicker="Prior Authorization · Policy" [title]="p.id + ' · v' + p.version" [subtitle]="p.payer + ' · CPT ' + p.procedure_code">
-        <span class="pill warn">SYNTHETIC / DEMO</span><a class="btn" routerLink="/pa/policies">All policies</a>
+        <a class="btn" routerLink="/pa/policies">All policies</a>
       </app-page-header>
       <div class="grid two">
         <div class="card"><h2>Provenance</h2>

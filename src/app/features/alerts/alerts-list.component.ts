@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AlertsApi, dayEnd, dayStart } from '../../core/api/api.services';
 import { Alert, AlertFilter, ModuleCode, Page } from '../../core/models';
 import { BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent, PagerComponent, UserNamePipe } from '../../shared/components/ui';
@@ -12,7 +12,7 @@ import { ResendButtonComponent, ResendEmailConfirmDialogComponent } from '../../
   standalone: true,
   imports: [FormsModule, RouterLink, BadgeComponent, EmptyStateComponent, LocalTimePipe, PageHeaderComponent, PagerComponent, UserNamePipe, ResendButtonComponent, ResendEmailConfirmDialogComponent],
   template: `
-    <app-page-header kicker="Operations overview" title="Alerts & Incidents" subtitle="Alerts from both POCs with lifecycle and email delivery status">
+    <app-page-header kicker="Operations overview" title="Alerts & Incidents" subtitle="Interface and Prior Authorization alerts with lifecycle and email delivery status">
       <button type="button" class="btn" (click)="load(page().offset, true)">Refresh</button>
     </app-page-header>
 
@@ -84,7 +84,14 @@ export class AlertsListComponent {
   loading = signal(true);
   dialogFor = signal<Alert | null>(null);
 
-  constructor() { this.load(0); }
+  constructor() {
+    // Filters can arrive in the link (e.g. from the Dashboard cards): ?severity=CRITICAL, ?module=…, ?status=…, ?from=YYYY-MM-DD
+    const q = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.f = { ...this.f, module: (q.get('module') ?? '') as AlertFilter['module'], severity: (q.get('severity') ?? '') as AlertFilter['severity'],
+      status: (q.get('status') ?? '') as AlertFilter['status'], email_status: (q.get('email_status') ?? '') as AlertFilter['email_status'] };
+    this.from = q.get('from') ?? ''; this.to = q.get('to') ?? '';
+    this.load(0);
+  }
   search() { this.load(0); }
   reset() { this.f = { module: '', severity: '', status: '', email_status: '', q: '' }; this.from = this.to = ''; this.load(0); }
   load(offset: number, fresh = false) {

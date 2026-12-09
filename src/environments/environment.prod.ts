@@ -1,6 +1,7 @@
+/** Production build: calls the Azure backend directly. The backend must allow this app's origin in CORS. */
 export const environment = {
   production: true,
-  apiBaseUrl: '/api/v1',
+  apiBaseUrl: 'https://hc-ai-monitoring-dvgqdvdugshwbtaq.eastus-01.azurewebsites.net/api/v1',
   useMockApi: false,
   emailMaxManualResends: 5,
   emailResendCooldownSeconds: 300,

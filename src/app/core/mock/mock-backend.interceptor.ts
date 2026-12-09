@@ -310,38 +310,38 @@ on('POST', '/notifications/{notification_id}/resend', (req, m, user) => {
   return resendHandler(req, [m[0], uid(alertId)] as unknown as RegExpMatchArray, user);
 });
 
-// ---- v1.4 technical telemetry (Application Insights shape; mock uses the local buffer)
+// ---- v1.4 technical telemetry — same shape as the real GET /monitoring/summary (local buffer mode)
+const EVENT_CATALOG = ['AIAnalysisCompleted', 'AlertCreated', 'EmailSendAttempted', 'FhirApiCheckFailed', 'HL7ProcessingFailed', 'InterfaceCheckCompleted',
+  'PolicyLookupFailed', 'PriorAuthorizationAnalysisCompleted', 'SyntheticScenarioExecuted', 'WorkerJobCompleted', 'WorkerJobFailed'];
 on('GET', '/monitoring/summary', req => {
   const minutes = Math.min(1440, Math.max(5, Number(q(req, 'minutes')) || 60));
-  const module = q(req, 'module') || 'ALL';
-  const k = minutes / 60;
-  const rnd = (base: number) => Math.round(base * k);
-  const buckets = Math.min(12, Math.max(4, Math.round(minutes / 15)));
-  const series = (base: number, wobble: number) => Array.from({ length: buckets }, (_, i) => ({
-    at: new Date(Date.now() - (buckets - 1 - i) * (minutes / buckets) * 60_000).toISOString(), count: Math.max(0, Math.round(base + Math.sin(i * 1.7) * wobble)) }));
-  const total = rnd(1840), failed = rnd(37);
-  const events: Raw[] = [];
-  if (module !== 'PRIOR_AUTH') events.push(
-    { name: 'interface_event_ingested', module: 'INTERFACE', points: series(120, 30) },
-    { name: 'interface_alert_raised', module: 'INTERFACE', points: series(2, 2) });
-  if (module !== 'INTERFACE') events.push(
-    { name: 'pa_request_evaluated', module: 'PRIOR_AUTH', points: series(14, 6) },
-    { name: 'pa_draft_packet_created', module: 'PRIOR_AUTH', points: series(3, 2) });
+  const module = q(req, 'module') || null;
+  const n = Math.min(12, Math.max(2, Math.floor(minutes / 5)));
+  const series = (base: number, wobble: number) => Array.from({ length: n }, (_, i) => ({
+    bucket: new Date(Math.floor(Date.now() / 300_000) * 300_000 - (n - 1 - i) * 300_000).toISOString(), count: Math.max(0, Math.round(base + Math.sin(i * 1.3) * wobble)) }));
+  const trend: { name: string; points: { bucket: string; count: number }[] }[] = [
+    { name: 'InterfaceCheckCompleted', points: series(45, 6) }, { name: 'WorkerJobCompleted', points: series(16, 2) },
+    { name: 'EmailSendAttempted', points: series(6, 4) }, { name: 'AlertCreated', points: series(5, 4) },
+    { name: 'AIAnalysisCompleted', points: series(2, 2) }, { name: 'PriorAuthorizationAnalysisCompleted', points: series(3, 2) },
+    { name: 'HL7ProcessingFailed', points: series(1, 1) },
+  ].filter(t => !module || module === 'ALL' || (module === 'INTERFACE' ? !/^PriorAuth/.test(t.name) : !/^(Interface|HL7)/.test(t.name)));
+  const event_counts = trend.map(t => ({ name: t.name, count: t.points.reduce((s, p) => s + p.count, 0) })).filter(e => e.count > 0).sort((a, b) => b.count - a.count);
   return envelope({
-    source: 'local_buffer', minutes, module, generated_at: new Date().toISOString(),
-    requests: { total, failed, failure_rate: failed / total, avg_ms: 142, p50_ms: 88, p95_ms: 612, p99_ms: 1480 },
-    top_exceptions: [{ category: 'HTTPException:409', count: rnd(14) }, { category: 'TimeoutError', count: rnd(6) }, { category: 'ValidationError', count: rnd(4) }],
-    dependencies: [
-      { name: 'PostgreSQL', type: 'postgresql', calls: rnd(5210), failed: 0, avg_ms: 6, p95_ms: 21 },
-      { name: 'Azure AI Foundry', type: 'foundry', calls: rnd(18), failed: rnd(1), avg_ms: 9400, p95_ms: 14800 },
-      { name: 'SendGrid', type: 'email_provider', calls: rnd(26), failed: rnd(3), avg_ms: 310, p95_ms: 920 },
-      { name: 'payer-gw-syn', type: 'http', calls: rnd(140), failed: rnd(9), avg_ms: 260, p95_ms: 1100 },
-    ],
-    custom_events: events,
-    foundry: { calls: rnd(18), failed: rnd(1), avg_ms: 9400, p95_ms: 14800 },
-    email_provider: { calls: rnd(26), failed: rnd(3), errors_by_code: [{ code: 'SENDGRID_503', count: rnd(2) }, { code: 'BOUNCE', count: rnd(1) }] },
-    workers: [{ name: 'email_dispatcher', runs: rnd(60), failed: 0, avg_ms: 35, last_run_at: new Date(Date.now() - 40_000).toISOString() },
-              { name: 'sla_scanner', runs: rnd(12), failed: 0, avg_ms: 120, last_run_at: new Date(Date.now() - 280_000).toISOString() }],
+    source: 'local_buffer',
+    requests: { count: 24 * Math.ceil(minutes / 60), failed: 1, failure_pct: 4.2, avg_ms: 1633.2, p95_ms: 2969 },
+    failed_requests: [{ name: 'POST /api/v1/alerts/{alert_id}/analyze', result_code: '504', count: 1 }],
+    exception_categories: [{ category: 'TimeoutError', count: 1 }],
+    slow_or_failed_dependencies: [{ name: 'Azure AI Foundry', type: 'foundry', calls: 54, failed: 2, avg_ms: 9400, p95_ms: 14800 }],
+    event_counts, event_trend: trend,
+    foundry: { calls: 54, failures: 2, avg_latency_ms: 9400 },
+    email_provider: { calls: 74, failures: 0 },
+    processing: { interface_ms: { count: 207, avg: 42.5, p95: 120 }, pa_ms: { count: 54, avg: 310.4, p95: 820 }, foundry_ms: { count: 54, avg: 9400, p95: 14800 }, worker_job_ms: { count: 74, avg: 23742.5, p95: 33655 } },
+    worker_backlog_latest: 0, window_minutes: minutes,
+    note: 'Application Insights read access is not configured (LOG_ANALYTICS_WORKSPACE_ID); using process-local telemetry only',
+    module, interface_key: null, generated_at: new Date().toISOString(),
+    telemetry: { exporting_to_application_insights: false, azure_read_access_configured: false, enabled: false },
+    deep_link: '# deep link shown in the Angular Application Monitoring view',
+    event_catalog: EVENT_CATALOG, synthetic: true,
   });
 });
 
@@ -558,7 +558,7 @@ on('POST', '/pa/requests/{request_id}/analyze', (_r, m, user) => {
     status: 'SUCCESS' as const, latency_ms: 2800, created_at: new Date().toISOString(),
     output: {
       summary: policy ? `Policy ${policy.id} v${policy.version} has ${crit.length} criteria; ${crit.length - unknown.length} are supported by evidence${unknown.length ? `, ${unknown.map(u => u.criterion_id).join(', ')} cannot be established from the supplied evidence.` : '.'}`
-        : 'No matching synthetic policy was found for this payer, plan and procedure, so criteria cannot be evaluated.',
+        : 'No matching policy was found for this payer, plan and procedure, so criteria cannot be evaluated.',
       observed_facts: crit.map(c => `${c.criterion_id} ${c.outcome}: ${c.text}`), possible_causes: [],
       recommended_actions: unknown.length || !policy ? [{ action: policy ? 'Request the missing documentation from the ordering provider' : 'Confirm the payer policy with the PA operations lead', requires_human_approval: true }, { action: 'Re-run criteria evaluation once evidence is attached', requires_human_approval: false }]
         : [{ action: 'Prepare the draft packet for staff review', requires_human_approval: true }],
@@ -583,7 +583,7 @@ on('POST', '/pa/requests/{request_id}/draft-packet', (_r, m, user) => {
   list.push({ id: `PKT-${++db.seq.packet}`, request_id: p.code, packet_version: list.length + 1, status: 'DRAFT', created_by: user.display_name, created_at: new Date().toISOString(),
     content: { summary: `${p.procedure_description} (${p.procedure_code}) for ${p.synthetic_patient_id}, ${p.payer} ${p.plan_id}. Policy ${policy.id} v${policy.version}.`,
       outstanding_items: (db.criteria[p.code] ?? []).filter(c => c.outcome !== 'MET').map(c => `${c.criterion_id}: ${c.reason}`),
-      disclaimer: 'DRAFT – STAFF REVIEW REQUIRED. Prepared with AI assistance from synthetic data. Checklist complete does not mean approved. Submission happens outside this application.' } });
+      disclaimer: 'DRAFT – STAFF REVIEW REQUIRED. Prepared with AI assistance from data. Checklist complete does not mean approved. Submission happens outside this application.' } });
   audit(user, { action: 'DRAFT_PACKET_CREATED', module_code: 'PRIOR_AUTH', entity_type: 'PA_REQUEST', entity_id: p.code, outcome: 'SUCCESS', outcome_detail: `v${list.length} DRAFT`, correlation_id: `CORR-${p.code}` });
   return rawPacket(p.code);
 }, 201);
@@ -630,7 +630,7 @@ on('POST', '/simulations/interface/{scenario_id}', (req, m, user) => {
   const target = (b.interface_id && findIf(b.interface_id)?.code) || sc.default_target;
   const count = b.event_count || sc.default_count, run = `RUN-0${++db.seq.run}`, corr = `CORR-${run}`;
   audit(user, { action: 'SYNTHETIC_SCENARIO_EXECUTED', module_code: 'INTERFACE', entity_type: 'SCENARIO', entity_id: sc.id, outcome: 'SUCCESS', outcome_detail: run, correlation_id: corr });
-  const steps = [{ stage: 'EVENTS', detail: `${count} synthetic events ingested for ${target} (seed ${b.seed ?? 42})` }];
+  const steps = [{ stage: 'EVENTS', detail: `${count} events ingested for ${target} (seed ${b.seed ?? 42})` }];
   if (sc.severity === 'INFO') return { run_id: run, scenario_id: sc.id, events_created: count, correlation_id: corr, steps: [...steps, { stage: 'RULES', detail: 'No rule fired: healthy baseline' }, { stage: 'EMAIL', detail: 'No email for INFO' }] };
   const a = newAlert('INTERFACE', target, sc.severity, sc.name, sc.id, corr);
   const digest = sc.severity === 'WARNING';
@@ -652,7 +652,7 @@ on('POST', '/simulations/pa/{scenario_id}', (_r, m, user) => {
   db.paRequests.unshift({ id: code, code, synthetic_patient_id: `SYN-PAT-${3000 + db.seq.pa}`, payer, payer_id: PAYERS[payer], plan_id: plan, procedure_code: sc.id === 'PA-004' ? '74177' : '72148',
     procedure_description: sc.id === 'PA-004' ? 'CT abdomen and pelvis with contrast' : 'MRI lumbar spine without contrast', diagnosis_codes: ['M54.50'], status: 'RECEIVED', created_at: now,
     sla_due_at: new Date(Date.now() + dueMin * 60_000).toISOString(), sla_state: 'ON_TRACK', readiness: 'REVIEW_REQUIRED' });
-  const ev = (t: string, d: string) => ({ id: `EV-${++db.seq.evidence}`, evidence_type: t, description: d, source_label: 'Synthetic EHR extract', availability_status: 'AVAILABLE' as const, evidence_date: now.slice(0, 10) });
+  const ev = (t: string, d: string) => ({ id: `EV-${++db.seq.evidence}`, evidence_type: t, description: d, source_label: 'EHR extract', availability_status: 'AVAILABLE' as const, evidence_date: now.slice(0, 10) });
   db.evidence[code] = sc.id === 'PA-007' ? [ev('clinical_note', 'Clinical note'), ev('diagnosis', 'Diagnosis M54.50'), ev('treatment_history', 'Physical therapy 6 weeks'), ev('imaging_history', 'No prior MRI')] : [ev('clinical_note', 'Clinical note')];
   db.history[code] = [{ id: `${code}-H1`, to_status: 'RECEIVED', actor: 'system', created_at: now }];
   db.evaluate(code); refreshSla();

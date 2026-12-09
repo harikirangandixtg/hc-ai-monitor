@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { BreadcrumbService } from '../../layout/breadcrumb';
 import { PaApi, UsersService } from '../../core/api/api.services';
-import { AiAnalysis, AppUser, DraftPacket, PaRequestDetail, PaStatus } from '../../core/models';
+import { AiAnalysis, AppUser, CriterionResult, DraftPacket, PaRequestDetail, PaStatus } from '../../core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { canOperateModule } from '../../core/rbac/rbac';
 import { ToastService } from '../../shared/components/toast';
@@ -33,11 +33,11 @@ type PatchStatus = Exclude<PaStatus, 'RECEIVED'>;
               <div class="row gap-8"><app-badge [value]="d.request.readiness" />
                 @if (canOperate()) { <button type="button" class="btn sm" (click)="evaluate()" [disabled]="busy()">Re-evaluate criteria</button> }</div>
             </div>
-            @if (d.criteria.length) {
+            @if (crit().length) {
               <div class="table-wrap"><table>
                 <thead><tr><th>Criterion</th><th>Required evidence</th><th>Available evidence</th><th>Outcome</th></tr></thead>
                 <tbody>
-                  @for (c of d.criteria; track c.criterion_id) {
+                  @for (c of crit(); track c.criterion_id) {
                     <tr [style.background]="c.outcome === 'MET' ? '' : '#fffaeb'">
                       <td><b class="mono">{{ c.criterion_id }}</b><div>{{ c.text || criterionText(c.criterion_id) }}</div></td>
                       <td class="mono small">{{ (c.required_evidence.length ? c.required_evidence : requiredFor(c.criterion_id)).join(', ') || '—' }}</td>
@@ -50,7 +50,7 @@ type PatchStatus = Exclude<PaStatus, 'RECEIVED'>;
                   }
                 </tbody>
               </table></div>
-              @if (d.criteria[0].evaluated_at) { <p class="muted small" style="padding:0 20px 12px">Deterministic evaluation · {{ d.criteria[0].evaluated_at | localTime }}@if (d.request.policy_version) { · policy v{{ d.request.policy_version }} }</p> }
+              @if (crit()[0].evaluated_at) { <p class="muted small" style="padding:0 20px 12px">Deterministic evaluation · {{ crit()[0].evaluated_at | localTime }}@if (d.request.policy_version) { · policy v{{ d.request.policy_version }} }</p> }
             } @else if (d.request.readiness === 'POLICY_UNKNOWN') {
               <div class="alert-box warn" style="margin:0 20px 20px">No matching payer policy (POLICY_UNKNOWN). Criteria cannot be evaluated; confirm the policy with the PA operations lead.</div>
             } @else {
@@ -59,10 +59,10 @@ type PatchStatus = Exclude<PaStatus, 'RECEIVED'>;
 
             <div style="padding:0 20px 16px">
               <div class="lbl" style="margin-top:8px">Evidence on file</div>
-              <ul>@for (e of d.evidence; track e.id) { <li><span class="mono">{{ e.evidence_type }}</span> · {{ e.description || '—' }} · {{ e.evidence_date || 'no date' }} · {{ e.source_label || '—' }} <app-badge [value]="e.availability_status" /></li> } @empty { <li class="muted">None</li> }</ul>
+              <ul>@for (e of d.evidence; track e.id) { <li>@if (e.evidence_type) { <span class="mono">{{ e.evidence_type }}</span> · }{{ e.description || '—' }} · {{ e.evidence_date || 'no date' }} · {{ e.source_label || '—' }} <app-badge [value]="e.availability_status" /></li> } @empty { <li class="muted">None</li> }</ul>
             </div>
             @if (canOperate()) {
-              <details style="padding:0 20px 20px"><summary style="cursor:pointer;font-weight:600">Attach synthetic evidence</summary>
+              <details style="padding:0 20px 20px"><summary style="cursor:pointer;font-weight:600">Attach evidence</summary>
                 <form class="grid form mt-16" (ngSubmit)="attach()">
                   <div class="field"><label for="et">Evidence type</label><input id="et" name="et" list="etypes" [(ngModel)]="ev.evidence_type" minlength="2" maxlength="60" required />
                     <datalist id="etypes">@for (t of evidenceTypes(); track t) { <option [value]="t"></option> }</datalist></div>
@@ -120,7 +120,7 @@ type PatchStatus = Exclude<PaStatus, 'RECEIVED'>;
           </div>
 
           <div class="card">
-            <div class="card-head"><h2>Policy</h2>@if (policy()) { <span class="pill warn">SYNTHETIC / DEMO</span> }</div>
+            <div class="card-head"><h2>Policy</h2></div>
             @if (policy(); as p) {
               <dl class="kv">
                 <dt>Policy</dt><dd><a class="mono" [routerLink]="['/pa/policies', p.id, 'versions', p.version]">{{ p.id }} · v{{ p.version }}</a></dd>
@@ -174,6 +174,9 @@ export class PaRequestDetailComponent {
   private crumbs = inject(BreadcrumbService);
 
   d = signal<PaRequestDetail | null>(null);
+  /** Results returned by the last Re-evaluate, used when the request detail does not include criteria results. */
+  private evalResult = signal<{ id: string; items: CriterionResult[] } | null>(null);
+  crit = computed(() => { const d = this.d(); if (!d) return []; if (d.criteria.length) return d.criteria; const e = this.evalResult(); return e && e.id === d.request.id ? e.items : []; });
   notFound = signal(false);
   private aiOverride = signal<AiAnalysis | null>(null);
   ai = computed(() => this.aiOverride() ?? this.d()?.ai_analysis ?? null);
@@ -187,7 +190,7 @@ export class PaRequestDetailComponent {
   note = '';
   ownerId = '';
   readonly statuses: PatchStatus[] = ['IN_REVIEW', 'PENDING_DOCUMENTATION', 'SUBMITTED_EXTERNALLY', 'PENDING_PAYER', 'COMPLETED', 'CANCELLED'];
-  ev = { evidence_type: 'treatment_history', summary: '', source: 'Synthetic EHR extract', date: new Date().toISOString().slice(0, 10), availability_status: 'AVAILABLE' as 'AVAILABLE' | 'UNAVAILABLE' };
+  ev = { evidence_type: 'treatment_history', summary: '', source: 'EHR extract', date: new Date().toISOString().slice(0, 10), availability_status: 'AVAILABLE' as 'AVAILABLE' | 'UNAVAILABLE' };
 
   canOperate = computed(() => canOperateModule(this.auth.role(), 'PRIOR_AUTH'));
   /** Evidence types required by the matched policy, offered as suggestions. */
@@ -222,7 +225,20 @@ export class PaRequestDetailComponent {
     obs.subscribe({ next: v => { this.busy.set(false); this.toast.success(msg); if (after) after(v); else this.load(); }, error: () => this.busy.set(false) });
   }
   private rid() { return this.d()!.request.id; }
-  evaluate() { this.run(this.api.evaluate(this.rid()), 'Criteria re-evaluated'); }
+  evaluate() {
+    const id = this.rid();
+    this.busy.set(true);
+    this.api.evaluate(id).subscribe({
+      next: items => {
+        this.busy.set(false);
+        this.evalResult.set({ id, items });
+        const met = items.filter(c => c.outcome === 'MET').length;
+        this.toast.success(items.length ? `Criteria re-evaluated · ${met} of ${items.length} met` : 'Criteria re-evaluated');
+        this.load();   // refresh readiness, alerts and history
+      },
+      error: () => this.busy.set(false),
+    });
+  }
   setStatus(status: PatchStatus, note: string) { this.run(this.api.update(this.rid(), { status, note: note.trim() || undefined }), `Status → ${status}`, () => { this.note = ''; this.load(); }); }
   saveOwner() { this.run(this.api.update(this.rid(), { owner_id: this.ownerId || undefined }), 'Owner updated'); }
   attach() {

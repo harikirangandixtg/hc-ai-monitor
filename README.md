@@ -149,9 +149,20 @@ Demo users (password `demo`): `admin`, `rmenon` (Interface Support), `siyer` and
 
 | Endpoint | Used by |
 |---|---|
-| `GET /monitoring/summary?minutes=&module=` | Application Monitoring (`/app-monitoring`): source (Application Insights / local buffer), requests, failure %, latency, AI Foundry, email provider, dependencies, exception categories, custom-event trends, workers. Raw response panel for verification. Always fetched fresh (not cached). Module filter follows the role (Admin: All; others: their module). |
+| `GET /monitoring/summary?minutes=&module=` | Application Monitoring (`/app-monitoring`): source (Application Insights / local buffer), requests, failure %, latency, AI Foundry, email provider, dependencies, exception categories, custom-event trends, workers. Always fetched fresh (not cached). Module filter follows the role (Admin: All; others: their module). |
 | `GET /notifications/{id}/attempts` | Email Notifications → History |
 | `POST /notifications/{id}/resend` | Email Notifications → Resend (reason + Idempotency-Key; API guardrails shown inline) |
 | AI prompt v3 `output.telemetry_evidence` | AI analysis panel → "Telemetry evidence" |
 
 The monitoring response has no schema in the OpenAPI file, so `toMonitoringSummary()` matches field names tolerantly; send a real response to lock the mapping.
+
+## Backend URL (Azure)
+
+| How you run it | API it calls |
+|---|---|
+| `npm start` (`ng serve`) | Azure backend through the dev proxy (`proxy.conf.json` → `https://hc-ai-monitoring-dvgqdvdugshwbtaq.eastus-01.azurewebsites.net`). Same-origin in the browser, so no CORS needed. |
+| `npm run start:local` | Local FastAPI on `http://localhost:8000` (`proxy.local.conf.json`) |
+| `npm run start:demo` | In-browser mock backend (no server) |
+| `ng build` (production) | `https://hc-ai-monitoring-dvgqdvdugshwbtaq.eastus-01.azurewebsites.net/api/v1` directly. The backend must allow the site's origin in CORS. |
+
+Swagger: https://hc-ai-monitoring-dvgqdvdugshwbtaq.eastus-01.azurewebsites.net/docs

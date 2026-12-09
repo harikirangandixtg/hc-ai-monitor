@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BreadcrumbService } from '../../layout/breadcrumb';
 import { AlertsApi, UsersService } from '../../core/api/api.services';
-import { AlertDetail, AlertPatch, AppUser } from '../../core/models';
+import { AlertDetail, RelatedEvent, AlertPatch, AppUser } from '../../core/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { MODULE_ROLES, canOperateModule } from '../../core/rbac/rbac';
 import { ToastService } from '../../shared/components/toast';
@@ -47,24 +47,39 @@ const NEXT: Record<string, Next[]> = {
               <div><div class="lbl">Observed</div><b class="tone-crit">{{ d.rule.observed }}</b></div>
             </div>
             <p class="muted small">{{ d.alert.title }} · {{ d.alert.source_entity_id }} · <app-badge [value]="d.alert.severity" /> · owner {{ d.alert.owner_id | userName: d.alert.owner }}
-              @if (d.alert.correlation_id) { · correlation <span class="mono">{{ d.alert.correlation_id }}</span> }
               @if (d.alert.module_code === 'PRIOR_AUTH' && d.alert.source_entity_id && canSeePa()) { · <a [routerLink]="['/pa/requests', d.alert.source_entity_id]">Open PA request</a> }</p>
             @if (d.alert.description && d.alert.description !== d.alert.title) { <p class="lead">{{ d.alert.description }}</p> }
             @if (d.related_events.length) {
-              <h2 style="margin-top:18px">Correlated events</h2>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Event</th><th>Time</th><th>Type / HTTP</th><th>Latency</th><th>Result</th><th>Error</th></tr></thead>
-                <tbody>
-                  @for (e of d.related_events; track e.id) {
-                    <tr><td class="mono">{{ e.id }}</td><td>{{ e.occurred_at | localTime:'time' }}</td>
-                      <td>{{ e.message_type || e.http_status || '—' }}</td><td>{{ e.response_time_ms ? e.response_time_ms + ' ms' : '—' }}</td>
-                      <td><app-badge [value]="e.result" /></td><td class="mono">{{ e.error_code || '—' }}</td></tr>
-                  }
-                </tbody>
-              </table></div>
+              <h2 style="margin-top:18px">Correlated events <span class="muted small" style="font-weight:500">· {{ d.related_events.length }}</span></h2>
+              @if (isMessageEvents(d.related_events)) {
+                <!-- Interface events: HL7 / FHIR / REST traffic with HTTP status, latency and result -->
+                <div class="table-wrap"><table>
+                  <thead><tr><th>Event</th><th>Time</th><th>Type / HTTP</th><th>Latency</th><th>Result</th><th>Error</th></tr></thead>
+                  <tbody>
+                    @for (e of d.related_events; track e.id) {
+                      <tr><td class="mono">{{ e.id }}</td><td class="nowrap">{{ e.occurred_at | localTime:'time' }}</td>
+                        <td>{{ typeHttp(e) }}</td><td class="nowrap">{{ e.response_time_ms ? e.response_time_ms + ' ms' : '—' }}</td>
+                        <td>@if (e.result) { <app-badge [value]="e.result" /> } @else { <span class="muted">—</span> }</td><td class="mono">{{ e.error_code || '—' }}</td></tr>
+                    }
+                  </tbody>
+                </table></div>
+              } @else {
+                <!-- Rule findings (PA evidence, SLA checks): no traffic metrics, so show what the rule recorded -->
+                <p class="muted small" style="margin:0 0 8px">Each row is one time the rule found this condition{{ d.related_events.length > 1 ? ' (the check repeats while it is still true)' : '' }}.</p>
+                <div class="table-wrap"><table>
+                  <thead><tr><th>Event</th><th>Time</th><th>Finding</th><th>Details</th></tr></thead>
+                  <tbody>
+                    @for (e of d.related_events; track e.id) {
+                      <tr><td class="mono">{{ e.id }}</td><td class="nowrap">{{ e.occurred_at | localTime }}</td>
+                        <td>{{ e.message_type || '—' }}</td>
+                        <td>@for (k of e.details; track k.key) { <div class="small"><span class="muted">{{ label(k.key) }}:&nbsp;</span><span class="mono">{{ k.value }}</span></div> } @empty { <span class="muted">—</span> }</td></tr>
+                    }
+                  </tbody>
+                </table></div>
+              }
             }
             @if (d.sanitized_payload) {
-              <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sanitized synthetic payload</summary><pre class="code">{{ d.sanitized_payload }}</pre></details>
+              <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sanitized payload</summary><pre class="code">{{ d.sanitized_payload }}</pre></details>
             }
           </div>
 
@@ -128,6 +143,10 @@ export class AlertDetailComponent {
   private api = inject(AlertsApi);
   private users = inject(UsersService);
   private auth = inject(AuthService);
+  typeHttp(e: RelatedEvent) { return [e.message_type, e.http_status].filter(x => x != null && x !== '').join(' · ') || '—'; }
+  label(key: string) { return key.split('_').join(' '); }
+  /** Interface traffic events carry HTTP status, latency or a result; rule findings (PA, SLA) do not. */
+  isMessageEvents(events: RelatedEvent[]) { return events.some(e => e.result || e.http_status || e.response_time_ms); }
   canSeePa() { const r = this.auth.role(); return !!r && MODULE_ROLES.PRIOR_AUTH.includes(r); }
   private toast = inject(ToastService);
   private router = inject(Router);
